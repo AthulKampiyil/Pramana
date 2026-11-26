@@ -1,0 +1,22 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# secrets – never commit
+.env
+
+# private material (VARI compilation etc.) – never push
+private/
+
+# downloaded source texts (re-download: python -m pipeline.paryaya.sources)
+data/sources/
+# built search index, model weights, raw evaluation output
+data/index/
+models/
+eval/results/raw/
+
+# office / OS clutter
+~$*.xlsx
+.DS_Store
