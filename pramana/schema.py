@@ -1,0 +1,90 @@
+"""Data objects passed between the pipeline steps and saved in the answer cache (JSON)."""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+
+
+@dataclass
+class Evidence:
+    eid: str                     # "E1" …
+    kind: str                    # "fact" (sheet / graph claims of one verse) | "verse" (text index)
+    source_id: str
+    source_name: str
+    ref: str
+    text_iast: str = ""
+    text_dev: str = ""
+    translation: str = ""        # English meaning from the sheet (reviewed or draft)
+    facts: list[str] = field(default_factory=list)       # e.g. "rasa: tikta", "kalpana: svarasa"
+    terms: dict[str, str] = field(default_factory=dict)  # Sanskrit term -> English meaning (NAMASTE/WHO)
+    status: str = ""             # weakest review status of the claims in this item
+    claim_ids: list[str] = field(default_factory=list)
+    note: str = ""
+    score: float = 0.0
+
+    def english(self) -> str:
+        """Everything a reader (or AyurParam) can use as English evidence."""
+        facts = "; ".join(self.facts)
+        return " ".join(p for p in [self.translation, f"Facts: {facts}." if facts else ""] if p)
+
+    def all_text(self) -> str:
+        terms = " ".join(f"{k} {v}" for k, v in self.terms.items())
+        return " ".join([self.text_iast, self.text_dev, self.english(), terms, self.note])
+
+
+@dataclass
+class Sentence:
+    text: str
+    citations: list[str] = field(default_factory=list)
+    verified: bool = False
+    reason: str = ""
+    dose_label: bool = False
+
+
+@dataclass
+class Warning:
+    kind: str        # emergency | population | caution | dose
+    title: str
+    text: str
+    source: str = ""
+    status: str = ""
+
+
+@dataclass
+class Disagreement:
+    property_type: str
+    values: dict[str, list[str]]   # value -> source ids
+    note: str = ""
+
+
+@dataclass
+class Answer:
+    question: str
+    language: str = "en"
+    herb: str = ""
+    emergency: bool = False
+    warnings: list[Warning] = field(default_factory=list)
+    verified: list[Sentence] = field(default_factory=list)
+    unverified: list[Sentence] = field(default_factory=list)
+    evidence: list[Evidence] = field(default_factory=list)
+    disagreements: list[Disagreement] = field(default_factory=list)
+    not_found: bool = False
+    raw_answer: str = ""
+    plain_answer: str = ""           # plain AyurParam, no retrieval (demo 6 / system A)
+    disclaimer: str = ""
+    backend: str = ""
+    verify_mode: str = ""
+    timings: dict[str, float] = field(default_factory=dict)
+    from_cache: bool = False
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Answer":
+        d = dict(d)
+        d["warnings"] = [Warning(**w) for w in d.get("warnings", [])]
+        d["verified"] = [Sentence(**s) for s in d.get("verified", [])]
+        d["unverified"] = [Sentence(**s) for s in d.get("unverified", [])]
+        d["evidence"] = [Evidence(**e) for e in d.get("evidence", [])]
+        d["disagreements"] = [Disagreement(**x) for x in d.get("disagreements", [])]
+        return cls(**d)

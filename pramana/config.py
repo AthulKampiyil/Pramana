@@ -1,0 +1,92 @@
+"""Settings from environment variables (and `.env` if present). Every name is listed in `.env.example`."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "data"
+SHEET = DATA / "medhya_kb.xlsx"
+SYNONYM_CANDIDATES = DATA / "synonym_candidates.xlsx"
+PROPOSED = DATA / "proposed"
+INDEX_DIR = DATA / "index"
+CACHE_DIR = DATA / "cache"
+SOURCES_DIR = DATA / "sources"
+MODELS_DIR = ROOT / "models"
+
+DISCLAIMER = "For study and reference. Consult a qualified Vaidya before any use."
+
+
+def _load_dotenv(path: Path = ROOT / ".env") -> None:
+    """Minimal .env reader (no extra dependency). Real environment variables win."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
+def _int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+
+@dataclass
+class Settings:
+    llm: str = "mock"                    # mock | local | remote
+    model: str = "bharatgenai/AyurParam"
+    model_revision: str | None = None    # pin after the first HPC/Colab run
+    model_path: str | None = None        # local folder with the weights (HPC without internet)
+    load_4bit: bool = False
+    device: str = "auto"                 # auto | cpu | cuda
+    max_new_tokens: int = 400
+    remote_url: str = ""
+    remote_token: str = ""
+    worker_host: str = "127.0.0.1"
+    worker_port: int = 8765
+    embed_model: str = ""                # empty = BM25 only
+    verify: str = "overlap"              # overlap | llm
+    top_k: int = 8
+    neo4j_uri: str = ""
+    neo4j_user: str = "neo4j"
+    neo4j_password: str = ""
+    neo4j_database: str = "neo4j"
+    extra: dict = field(default_factory=dict)
+
+    @property
+    def use_graph(self) -> bool:
+        return bool(self.neo4j_uri and self.neo4j_password)
+
+
+def get_settings(**overrides) -> Settings:
+    _load_dotenv()
+    e = os.environ.get
+    s = Settings(
+        llm=e("PRAMANA_LLM", "mock").lower(),
+        model=e("PRAMANA_MODEL", "bharatgenai/AyurParam"),
+        model_revision=e("PRAMANA_MODEL_REVISION") or None,
+        model_path=e("PRAMANA_MODEL_PATH") or None,
+        load_4bit=e("PRAMANA_LOAD_4BIT", "0").lower() in ("1", "true", "yes"),
+        device=e("PRAMANA_DEVICE", "auto").lower(),
+        max_new_tokens=_int("PRAMANA_MAX_NEW_TOKENS", 400),
+        remote_url=e("PRAMANA_REMOTE_URL", "").rstrip("/"),
+        remote_token=e("PRAMANA_REMOTE_TOKEN", ""),
+        worker_host=e("PRAMANA_WORKER_HOST", "127.0.0.1"),
+        worker_port=_int("PRAMANA_WORKER_PORT", 8765),
+        embed_model=e("PRAMANA_EMBED_MODEL", ""),
+        verify=e("PRAMANA_VERIFY", "overlap").lower(),
+        top_k=_int("PRAMANA_TOP_K", 8),
+        neo4j_uri=e("NEO4J_URI", ""),
+        neo4j_user=e("NEO4J_USER", "neo4j"),
+        neo4j_password=e("NEO4J_PASSWORD", ""),
+        neo4j_database=e("NEO4J_DATABASE", "neo4j"),
+    )
+    for k, v in overrides.items():
+        setattr(s, k, v)
+    return s

@@ -1,0 +1,54 @@
+# Running AyurParam on the college HPC
+
+The HPC is our GPU. It does the heavy work in the background; the public link stays on the free Hugging Face
+Space, which shows the answers made here (PLAN.md §6).
+
+| Job | Script | Output |
+|---|---|---|
+| One-time set-up (env + model download) | `bash hpc/setup.sh` | `.venv/`, `models/AyurParam/` |
+| Demo answers for the Space | `sbatch hpc/build_cache.slurm` | `data/cache/demo_answers.json` → commit after BAMS review |
+| Live GPU for a session (optional) | `sbatch hpc/worker.slurm` + SSH tunnel | `PRAMANA_LLM=remote` on your laptop |
+
+The scripts assume SLURM. If the college uses something else (PBS, plain SSH to a GPU box), the commands inside
+the scripts still work: run them by hand on the GPU node.
+
+## 1. Set-up (login node, once)
+
+```bash
+git clone https://github.com/AthulKampiyil/Pramana.git && cd Pramana
+bash hpc/setup.sh            # venv, requirements, texts, verse index, model weights into models/AyurParam
+```
+
+`setup.sh` needs internet. If compute nodes have **no internet**, that is fine: everything is downloaded on the
+login node and the jobs run with `HF_HUB_OFFLINE=1` from `models/AyurParam`.
+
+After the first download, write the model revision it printed into `.env` as `PRAMANA_MODEL_REVISION`
+(and in PLAN.md), so every run uses the same weights.
+
+## 2. Demo answers
+
+```bash
+sbatch hpc/build_cache.slurm           # check: squeue -u $USER ; logs in logs/
+```
+
+It runs every question in `data/demo_questions.json` through the full pipeline with AyurParam on the GPU
+(verifier in `llm` mode), plus plain AyurParam for the comparison (demo 6), and records the timings.
+Copy `data/cache/demo_answers.json` back, let the BAMS lead review it, then commit it. The Space picks it up.
+
+## 3. Live worker (only if the HPC allows long jobs)
+
+```bash
+sbatch hpc/worker.slurm                # prints the node name in logs/worker-<id>.out
+# on your laptop (keep this window open):
+ssh -N -L 8765:<node>:8765 <user>@<hpc-login-host>
+# then, on your laptop:
+PRAMANA_LLM=remote PRAMANA_REMOTE_URL=http://127.0.0.1:8765 streamlit run app/ask.py
+```
+
+The worker listens only inside the cluster; the SSH tunnel is the only way in. Set the same
+`PRAMANA_REMOTE_TOKEN` on both sides for an extra check.
+
+## Edit for your cluster
+
+In the `#SBATCH` lines: partition name, GPU request (`--gres=gpu:1`), time limit, account. Ask the HPC admin
+(PLAN.md §6 lists the questions).
