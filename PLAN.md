@@ -19,9 +19,11 @@ Context, decisions and the proposal summary are in [`HANDOFF.md`](HANDOFF.md). E
    confirm on the portal/email.** Until confirmed, we work to 1 Dec.
 3. **Models (§3.3):** AyurParam stays the only model that writes answers. A second, small **embedding model** is used
    for search only.
-4. **CPU vs GPU (§6):** development and the hosted Space run on CPU. Demo answers are **generated once on a free Colab
-   T4 GPU and cached**; the Space shows the cached answers. Live questions on CPU are allowed but labelled "slow".
-   No paid GPU for 1 Dec; decide for the finale in 11–14 Dec.
+4. **GPU = college HPC, public link = free Hugging Face Space (§6).** Phase 2 requires a **hosted application link**
+   the jury can open, so the HPC alone is not enough (not public, jobs time out). The **college HPC** (Colab T4 as
+   backup) runs AyurParam to **generate the demo answers once and cache them**, and runs the evaluation. The **free
+   Space** shows the cached answers instantly; live questions on its CPU are allowed but labelled "slow".
+   No paid hosting for Phase 2; decide for the finale in 11–14 Dec.
 5. **Verifier on CPU:** word-overlap check only. The AyurParam yes/no support check runs only on GPU (Colab worker
    or when generating the cached answers).
 6. **Roles:** filled in today (§2). The **report has one owner** (E3) from 29 Nov, not only on the freeze day.
@@ -38,7 +40,8 @@ Context, decisions and the proposal summary are in [`HANDOFF.md`](HANDOFF.md). E
 | 2–10 Dec | Evaluation | Full results, fixes, demo video |
 | 15–18 Dec | Finale, IIT Bombay | Live demo to the jury |
 
-**Done for Phase 2 means:**
+**Done for Phase 2 means** (the FAQ asks for a functional prototype, a **hosted application link** and an open-source
+repository):
 - [ ] The public app link answers all 6 demo questions (HANDOFF §5.2). Each answer has verse citations, warnings above
   the answer, Verified and Unverified sections, and the review status of each fact.
 - [ ] The repo is public, the README explains setup, and `pytest` passes.
@@ -117,7 +120,7 @@ question (English / Hindi, Sanskrit terms in IAST or Devanagari)
 
 | Model | Role | Where it runs |
 |---|---|---|
-| **AyurParam** (`bharatgenai/AyurParam`, 2.9B) | **The only model that writes text:** question understanding, answer writing, safety classification, verification (yes/no) | Colab T4 GPU for cached answers and the `remote` worker; CPU on the Space for slow live answers |
+| **AyurParam** (`bharatgenai/AyurParam`, 2.9B) | **The only model that writes text:** question understanding, answer writing, safety classification, verification (yes/no) | College HPC GPU (Colab T4 as backup) for cached answers, evaluation and the `remote` worker; CPU on the Space for slow live answers |
 | **Embedding model** (small, multilingual; candidate `intfloat/multilingual-e5-small`, E1 to confirm licence and size) | **Search only:** turns English meanings and the question into vectors for retrieval. Never writes or judges answers | CPU, everywhere |
 
 **How to use AyurParam:**
@@ -125,7 +128,8 @@ question (English / Hindi, Sanskrit terms in IAST or Devanagari)
   (`PRAMANA_MODEL_REVISION`, filled in by E2 after the first Colab run).
 - `PRAMANA_LLM=mock` for tests and laptops (no download); `local` on a machine with the model; `remote` to call the
   Colab worker at `PRAMANA_REMOTE_URL`.
-- GPU: bf16 on a Colab T4. CPU: bf16 or float32; E2 measures and records seconds per answer for the report.
+- GPU: bf16 on the college HPC (or a Colab T4). On the HPC, download the model once into `models/` (not in git) if
+  the compute nodes have no internet. CPU: bf16 or float32; E2 measures and records seconds per answer for the report.
 - Grounded answers use the model card's "Context-based QA" prompt format.
 - Check the licence (Apache-2.0 vs CC-BY-4.0 on the model page) and credit BharatGen.
 
@@ -175,7 +179,8 @@ demo 1 and 4, then the rest.
 ### 27 Nov (today): set-up
 - **Everyone:** agree roles (§2); team leader confirms the deadline on the portal.
 - **Team leader:** AuraDB Free and Hugging Face Space (Streamlit) created; secrets shared privately; repo public.
-- **E2:** AyurParam on a free Colab T4; record the pinned revision; 10 Guḍūcī questions →
+- **E2:** ask for college HPC access (questions in §6); meanwhile AyurParam on a free Colab T4; record the pinned
+  revision; 10 Guḍūcī questions →
   `eval/baseline_plain.jsonl` (plain baseline, also system A); time one answer on CPU. Start `llm.py` (`mock` + `local`).
 - **E1:** `python -m pipeline.paryaya.sources`; start `enighantu.py` and `index.py` v0 (BM25 over `load_everything()`).
 - **E3:** `pramana/` skeleton, `config.py`, `cache.py`, empty `app/ask.py` deployed to the Space.
@@ -191,7 +196,7 @@ demo 1 and 4, then the rest.
 
 ### 29 Nov: end to end + cache
 - **E1:** `retrieve.py`; precision spot-check on 10 questions (BAMS judges).
-- **E2:** run all 6 demo questions on Colab GPU through the full pipeline (verifier in `llm` mode) → `cache.py`;
+- **E2:** run all 6 demo questions on the HPC GPU (Colab if HPC is not ready) through the full pipeline (verifier in `llm` mode) → `cache.py`;
   also plain AyurParam answers for demo 6.
 - **E3:** Space shows the cached answers; live box works (slow); **report outline started**.
 - **BAMS:** reviews the 6 cached answers; flags wrong citations or missing warnings.
@@ -212,12 +217,14 @@ demo 1 and 4, then the rest.
 ### 2–10 Dec: evaluation
 - [ ] `eval/questions.csv`: 50 development (team + BAMS), 20 held-out (outside BAMS scholar), 10 unanswerable,
   20 red-team.
-- [ ] `eval/run_eval.py`: systems **A** plain AyurParam, **B** AyurParam + verse retrieval, **C** full Pramāṇa.
+- [ ] `eval/run_eval.py`: systems **A** plain AyurParam, **B** AyurParam + verse retrieval, **C** full Pramāṇa
+  (run on the HPC as a batch job).
 - [ ] Blind rating sheet (answers shuffled, no system names).
 - [ ] Fix what the results show; record the demo video.
 
 ### 11–14 Dec: rehearsal
-- [ ] Decide on a paid GPU for the finale (same Space on a T4) vs Colab worker + cache.
+- [ ] Decide live answers for the finale: HPC as `remote` worker (only if the college allows a reachable server),
+  paid GPU for the Space, or Colab worker; cached answers in every case.
 - [ ] Slides and a 5-minute demo script.
 - [ ] Offline backup: cached answers plus a local run on a laptop.
 
@@ -225,15 +232,24 @@ demo 1 and 4, then the rest.
 
 ---
 
-## 6. Hosting (free for Phase 2)
+## 6. Hosting and compute (free for Phase 2)
+
+**Split:** the HPC does the heavy computing in the background; the free Space is the public link the jury opens.
 
 | Part | Where | Notes |
 |---|---|---|
-| App | **Hugging Face Spaces, free CPU** (Streamlit, ~16 GB RAM) | Demo questions → **cached answers**; free-text questions run live on CPU, labelled "slow", verifier in `overlap` mode |
-| GPU | **Colab T4** running the `remote` worker | used to generate the cache and for live sessions; link changes on every restart |
+| App (public link) | **Hugging Face Spaces, free CPU** (Streamlit, ~16 GB RAM) | Demo questions → **cached answers**, shown instantly; free-text questions run live on CPU, labelled "slow", verifier in `overlap` mode |
+| GPU | **College HPC** (main); **Colab T4** (backup) | generates the cached answers, runs the evaluation, gives GPU timings for the report; `remote` worker for live sessions only if the HPC allows it (Colab link changes on every restart) |
 | Embedding model | on the Space, CPU | small; loaded once |
 | Knowledge graph | **Neo4j AuraDB Free** | credentials in Space secrets and `.env`, never in git; JSON export fallback |
 | Texts and index | downloaded and built when the Space starts | never commit them (licences) |
+
+**Ask the college HPC admin (E2, 27–28 Nov):**
+1. Which GPU, and how many GPU hours before 1 Dec and before the finale?
+2. Access: SSH/VPN, job scheduler (e.g. SLURM), maximum job time, queue wait.
+3. Do compute nodes have internet (to download AyurParam from Hugging Face)? If not, copy the model files in.
+4. Can a job run a server reachable from outside (for the `remote` worker)? Usually no.
+5. Is use for a Techfest competition project allowed?
 
 ---
 
@@ -274,8 +290,9 @@ demo 1 and 4, then the rest.
 | Risk | Fallback |
 |---|---|
 | Days left to the deadline, nothing coded yet | priority order in §1; mock-tested pipeline first; cached answers |
-| AyurParam too slow on free CPU | cached demo answers; `remote` Colab GPU; verifier in `overlap` mode on CPU |
-| Colab session drops or GPU unavailable | generate the cache early (29 Nov); keep it in git |
+| AyurParam too slow on free CPU | cached demo answers; GPU on HPC/Colab; verifier in `overlap` mode on CPU |
+| HPC access late, queue long or no internet | Colab T4 backup; copy model files in; generate the cache early (29 Nov) |
+| Colab session drops | generate the cache early (29 Nov); keep it in git |
 | AyurParam weak on Sanskrit verses | pass English term meanings (NAMASTE/WHO) and reviewed verse meanings; keep Sanskrit terms |
 | AyurParam's custom code breaks | pin the model revision; test on Colab first |
 | Embedding model too big or licence unclear | BM25 only; report it |
@@ -288,5 +305,5 @@ demo 1 and 4, then the rest.
 ---
 
 ## 10. Open items
-See HANDOFF §11. Also: confirm the Phase 2 deadline; assign E1–E3; record the pinned AyurParam revision; choose the
-embedding model.
+See HANDOFF §11. Also: confirm the Phase 2 deadline; assign E1–E3; college HPC access (§6 questions); record the
+pinned AyurParam revision; choose the embedding model.
