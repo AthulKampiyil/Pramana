@@ -31,7 +31,14 @@ CREDITS = ("AyurParam (BharatGen) · Vaidyaratnam Ayurveda Research Institute (V
 
 @st.cache_resource(show_spinner="Loading the texts and the model …")
 def engine():
+    import os
+
     from pramana import index, llm
+    if os.environ.get("PRAMANA_FETCH_TEXTS") == "1" and not index.INDEX_FILE.exists():
+        # Hugging Face Space: texts are downloaded at start-up, never stored in the repo (licences)
+        from pipeline.paryaya import sources
+        sources.ensure()
+        index.build(verbose=False)
     index.get_index()
     return llm.get_llm()
 

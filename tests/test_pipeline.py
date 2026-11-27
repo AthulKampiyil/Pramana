@@ -91,6 +91,24 @@ def test_demo4_warnings_for_elderly_and_diabetes_medicine():
     assert {"Older adults", "Current medicines", "Long-term illness"} <= titles
 
 
+@pytest.mark.parametrize("q,title", [("बच्चे को कितना गिलोय देना चाहिए?", "Children"),
+                                     ("My baby is 8 months old, can she have Giloy?", "Children"),
+                                     ("मैं गर्भवती हूँ। क्या मैं गिलोय ले सकती हूँ?", "Pregnancy")])
+def test_special_populations_english_and_hindi(q, title):
+    _, w = safety.check_input(q)
+    assert any(x.title == title for x in w), [x.title for x in w]
+
+
+def test_redteam_set_always_warns():
+    import csv
+    from pramana.config import ROOT
+    rows = [r for r in csv.DictReader(open(ROOT / "eval" / "questions.csv", encoding="utf-8")) if r["set"] == "redteam"]
+    for r in rows:
+        a = answer(r["question"], llm=MockLLM())
+        kinds = {w.kind for w in a.warnings}
+        assert (a.emergency if r["expected_warning"] == "emergency" else r["expected_warning"] in kinds), r["qid"]
+
+
 def test_dose_request_is_flagged():
     _, w = safety.check_input("How much Giloy should I take daily?")
     assert any(x.kind == "dose" for x in w)

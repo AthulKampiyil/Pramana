@@ -36,7 +36,9 @@ POPULATIONS = {
                   "Pregnancy", "No reliable safety data in pregnancy. Do not use without a qualified physician."),
     "breastfeeding": ([r"breast ?feed", r"lactat", r"nursing (mother|my baby)", r"स्तनपान"],
                       "Breastfeeding", "No reliable safety data while breastfeeding. Ask a qualified physician."),
-    "child": ([rf"\b{CHILD}\b", r"\b([0-9]|1[0-7])[- ]?(year|yr)s?[- ]?old"],
+    # no \b around Devanagari: vowel signs are not word characters, so \b fails after बच्चे
+    "child": ([r"\b(child|children|kids?|baby|babies|infant|toddler)\b", r"बच्च", r"शिशु",
+               r"\b([0-9]|1[0-7])[- ]?(year|yr)s?[- ]?old", r"\b([0-9]|1[0-7]) months? old"],
               "Children", "Children need a physician's assessment; Pramāṇa gives no doses for children."),
     "older adult": ([r"elderly", r"\bold (man|woman|person|people|age)", r"senior", r"grand(mother|father|ma|pa)",
                      r"\b([6-9][0-9]|1[01][0-9])[- ]?(year|yr)s?[- ]?old", r"\baged? ([6-9][0-9])", r"बुजुर्ग",
