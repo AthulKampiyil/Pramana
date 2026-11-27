@@ -1,0 +1,230 @@
+"""Verse index: every verse of the downloaded texts (SARIT Saṃhitās, GRETIL Nighaṇṭus and Amarakośa,
+e-Nighantu chapters) plus the verses quoted in the data sheet, searchable with BM25 over IAST word stems.
+
+    python -m pramana.index build      # writes data/index/verses.pkl (not committed)
+    python -m pramana.index search guḍūcī medhya
+
+Texts are downloaded with `python -m pipeline.paryaya.sources`. Without them the index holds only the sheet
+verses, which is enough for the demo questions.
+"""
+from __future__ import annotations
+
+import argparse
+import math
+import pickle
+import sys
+from collections import Counter
+from dataclasses import dataclass
+from functools import lru_cache
+
+from pipeline.paryaya import sanskrit as sk
+
+from .config import INDEX_DIR, SOURCES_DIR, get_settings
+from .textutil import dev_to_iast, fold, has_devanagari, nfc
+
+INDEX_FILE = INDEX_DIR / "verses.pkl"
+VERSION = 3
+
+
+@dataclass
+class Doc:
+    source: str
+    ref: str
+    section: str
+    text: str            # IAST
+    origin: str          # sarit | gretil | enighantu | sheet
+
+
+def stem(tok: str) -> str:
+    return fold(sk.key(tok))
+
+
+def doc_tokens(text: str) -> list[str]:
+    return [stem(t) for t in sk.tokens(nfc(text).replace("-", "")) if len(t) > 1]
+
+
+# ------------------------------------------------------------------------------------------- building
+def _corpus_docs() -> list[Doc]:
+    docs: list[Doc] = []
+    try:
+        from pipeline.paryaya.corpus import load_all, load_samhitas
+    except ImportError:
+        return docs
+    have = lambda *f: all((SOURCES_DIR / x).exists() for x in f)  # noqa: E731
+    if have("caraka_sarit.xml", "susruta_sarit.xml", "astangahrdaya_sarit.xml"):
+        for src, verses in load_samhitas().items():
+            docs += [Doc(src, v.ref, v.section, v.text, "sarit") for v in verses]
+    if have("rajanighantu.txt", "astanganighantu.txt", "bhavaprakasa.txt", "amarakosa.txt"):
+        for src, verses in load_all().items():
+            docs += [Doc(src, v.ref, v.section, v.text, "gretil") for v in verses]
+    return docs
+
+
+def _enighantu_docs() -> list[Doc]:
+    try:
+        from .enighantu import load_verses
+    except ImportError:
+        return []
+    return [Doc(v.source, v.ref, v.section, v.text, "enighantu") for v in load_verses()]
+
+
+def _sheet_docs() -> list[Doc]:
+    from .graph import CLAIM_TABS, SheetKB
+    kb, seen, docs = SheetKB(), set(), []
+    for tab in CLAIM_TABS:
+        df = kb.tabs.get(tab)
+        if df is None or "verse_dev" not in df:
+            continue
+        for r in df.to_dict("records"):
+            dev = r.get("verse_dev", "")
+            key = (r["source_id"], r["verse_ref"])
+            if not dev or key in seen:
+                continue
+            seen.add(key)
+            text = dev_to_iast(dev) if has_devanagari(dev) else dev
+            docs.append(Doc(r["source_id"], r["verse_ref"], "", text, "sheet"))
+    return docs
+
+
+def build(verbose: bool = True) -> "VerseIndex":
+    docs = _corpus_docs() + _enighantu_docs() + _sheet_docs()
+    toks = [doc_tokens(d.text) for d in docs]
+    INDEX_DIR.mkdir(parents=True, exist_ok=True)
+    with open(INDEX_FILE, "wb") as f:
+        pickle.dump({"version": VERSION, "docs": [tuple(vars(d).values()) for d in docs], "tokens": toks}, f)
+    if verbose:
+        by = Counter(f"{d.origin}:{d.source}" for d in docs)
+        print(f"indexed {len(docs)} verses -> {INDEX_FILE}")
+        for k, n in sorted(by.items()):
+            print(f"  {k:20} {n}")
+    return VerseIndex(docs, toks)
+
+
+# --------------------------------------------------------------------------------------------- search
+class VerseIndex:
+    k1, b = 1.5, 0.75
+
+    def __init__(self, docs: list[Doc], toks: list[list[str]]):
+        self.docs, self.toks = docs, toks
+        self.tf = [Counter(t) for t in toks]
+        self.folded = [fold(d.text) for d in docs]
+        self.len = [len(t) or 1 for t in toks]
+        self.avg = sum(self.len) / max(len(self.len), 1)
+        df = Counter(w for t in toks for w in set(t))
+        n = len(docs)
+        self.idf = {w: math.log(1 + (n - c + 0.5) / (c + 0.5)) for w, c in df.items()}
+
+    def bm25(self, i: int, qstems: list[str]) -> float:
+        tf, L, s = self.tf[i], self.len[i], 0.0
+        for w in qstems:
+            f = tf.get(w, 0)
+            if f:
+                s += self.idf.get(w, 0) * f * (self.k1 + 1) / (f + self.k1 * (1 - self.b + self.b * L / self.avg))
+        return s
+
+    AMBIGUOUS_DF = 150          # a name stem found in more verses than this is mostly another word
+    STRONG_NAMES = {"guduc", "amrt"}   # Paryāya Finder seeds (find_synonyms.SEEDS): kept even when common
+
+    def name_keys(self, names: list[str], vocab: tuple[str, ...] = ()) -> list[tuple[str, float]]:
+        """Folded name stems to look for inside verses (compounds included). The main name weighs most.
+        Names that are also common words (śyāmā, rasāyanī, jvarāri ~ jvara) or prefixes of the search
+        vocabulary (vayaḥsthā ~ vayaḥsthāpana) are dropped; common seed names (amṛtā) count half."""
+        return self._name_keys(tuple(names), tuple(fold(v) for v in vocab))
+
+    @lru_cache(maxsize=64)
+    def _name_keys(self, names: tuple, vocab: tuple) -> list[tuple[str, float]]:
+        out = {}
+        for k, n in enumerate(names):
+            f = fold(n) if " " not in n.strip() else ""
+            if len(f) < 5 or not f.isascii() or not f.isalpha():
+                continue
+            key = f[:-1]
+            if key in out or any(v.startswith(key) for v in vocab):
+                continue
+            df = sum(1 for t in self.folded if key in t)
+            if k == 0:
+                out[key] = 3.0
+            elif df > self.AMBIGUOUS_DF:
+                if key in self.STRONG_NAMES:
+                    out[key] = 0.5
+            else:
+                out[key] = 1.0
+        return list(out.items())
+
+    def search(self, terms: list[str], herb_names: list[str] | None = None, k: int = 10,
+               require_herb: bool = True) -> list[tuple[Doc, float]]:
+        qstems = list(dict.fromkeys(stem(t) for t in terms if t))
+        names = self.name_keys(herb_names or [], tuple(terms))
+        scored = []
+        for i in range(len(self.docs)):
+            herb = sum(w for key, w in names if key in self.folded[i])
+            if names and require_herb and not herb:
+                continue
+            s = self.bm25(i, qstems) + min(herb, 4.0)
+            if s > 0:
+                scored.append((s, i))
+        scored.sort(reverse=True)
+        out, seen = [], set()
+        for s, i in scored:
+            d = self.docs[i]
+            key = (d.source, d.ref)
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append((d, round(s, 3)))
+            if len(out) >= k:
+                break
+        return out
+
+
+@lru_cache(maxsize=1)
+def get_index() -> VerseIndex:
+    if INDEX_FILE.exists():
+        with open(INDEX_FILE, "rb") as f:
+            data = pickle.load(f)
+        if data.get("version") == VERSION:
+            return VerseIndex([Doc(*t) for t in data["docs"]], data["tokens"])
+    return build(verbose=False)
+
+
+# ------------------------------------------------------------------------------------------ embeddings
+class Embedder:
+    """Optional multilingual sentence embeddings (search only; never writes text). PRAMANA_EMBED_MODEL."""
+
+    def __init__(self, model_name: str):
+        from sentence_transformers import SentenceTransformer
+        self.model = SentenceTransformer(model_name, device="cpu")
+        self.e5 = "e5" in model_name.lower()
+
+    def encode(self, texts: list[str], query: bool = False):
+        prefix = ("query: " if query else "passage: ") if self.e5 else ""
+        return self.model.encode([prefix + t for t in texts], normalize_embeddings=True)
+
+
+@lru_cache(maxsize=1)
+def get_embedder() -> Embedder | None:
+    name = get_settings().embed_model
+    if not name:
+        return None
+    try:
+        return Embedder(name)
+    except Exception as e:  # noqa: BLE001 - BM25 still works
+        print(f"[pramana] embedding model unavailable ({e}); using BM25 only", flush=True)
+        return None
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("cmd", choices=["build", "search"])
+    ap.add_argument("terms", nargs="*")
+    a = ap.parse_args(argv)
+    if a.cmd == "build":
+        build()
+        return
+    idx = get_index()
+    for d, s in idx.search(a.terms, herb_names=None, k=10, require_herb=False):
+        print(f"{s:6.2f}  {d.source} {d.ref}  {d.text[:120]}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

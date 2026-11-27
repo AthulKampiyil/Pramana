@@ -1,0 +1,157 @@
+"""Understand the question: which herb (by any of its names, in any script), which Medhya / form / property
+concepts, and which conditions. Output a `Query` that retrieval uses.
+
+Herb names come only from the data: the sheet (`dravyas`, `synonyms`), the Paryāya Finder candidates
+(`data/synonym_candidates.xlsx`) and the everyday names in COMMON_NAMES (from HANDOFF §1).
+The concept word lists map everyday words to the Sanskrit search vocabulary of HANDOFF §7; they are search
+keys, not claims, and never appear in an answer.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from functools import lru_cache
+
+from .graph import get_kb
+from .textutil import dev_to_iast, fold, has_devanagari, nfc, words
+
+SCOPE_HERB = "guduci"   # D1: the prototype answers about Guḍūcī only
+
+# Everyday names (HANDOFF §1: "Guḍūcī (Tinospora cordifolia, Giloy)").
+COMMON_NAMES = {"guduci": ["Giloy", "गिलोय", "Guduchi", "Tinospora cordifolia", "Tinospora"]}
+
+# everyday word (folded prefix) -> Sanskrit search terms (HANDOFF §7)
+MEDHYA_TERMS = ["medhya", "rasāyana", "āyuṣya", "vayaḥsthāpana", "balya", "hṛdya", "bhramahara",
+                "valīpalitanāśana", "dhātukṛt", "dīpana"]
+CONCEPTS = {
+    "medhya": (["memor", "forget", "intellect", "intelligen", "cogni", "brain", "mind", "mental", "concentrat",
+                "dementia", "recall", "learn", "medh", "smrt", "smrit", "budhi",
+                "याद", "स्मृति", "बुद्धि", "दिमाग", "भूल", "मेधा", "मस्तिष्क"], MEDHYA_TERMS),
+    "rasayana": (["ageing", "aging", "elder", "old age", "rejuven", "longev", "rasayan", "vayah", "youth",
+                  "बुढ़ापा", "रसायन", "आयु"], ["rasāyana", "vayaḥsthāpana", "āyuṣya", "valīpalitanāśana"]),
+    "form": (["form", "juice", "powder", "paste", "decoction", "preparation", "kalpana", "svarasa", "curna",
+              "kalka", "kvatha", "satva", "extract", "रस", "चूर्ण", "स्वरस", "काढ़ा", "सत्व"],
+             ["svarasa", "cūrṇa", "kalka", "kvātha", "satva", "kalpana"]),
+    "vehicle": (["vehicle", "anupana", "honey", "ghee", "jaggery", "milk", "oil", "ginger",
+                 "शहद", "घी", "गुड़", "दूध"], ["anupāna", "madhu", "ghṛta", "guḍa", "kṣīra", "sitā", "taila", "śuṇṭhī"]),
+    "properties": (["propert", "qualit", "guna", "taste", "virya", "vipaka", "potency", "action",
+                    "karma", "गुण", "धर्म", "स्वाद"], ["rasa", "guṇa", "vīrya", "vipāka", "karma"]),
+    "why": (["why", "reason", "explain", "क्यों", "कारण"], ["kalpanāviśeṣa", "guṇāntara"]),
+    "dose": (["dose", "dosage", "how much", "quantity", "how many", "grams", "kitna", "matra",
+              "कितना", "मात्रा", "खुराक"], []),
+}
+
+
+@dataclass
+class Query:
+    text: str
+    language: str = "en"
+    iast: str = ""                                # question with Devanagari transliterated to IAST
+    herbs: list[str] = field(default_factory=list)
+    herb_names: list[str] = field(default_factory=list)   # every known name of the main herb (IAST)
+    matched_names: list[str] = field(default_factory=list)
+    concepts: list[str] = field(default_factory=list)
+    terms: list[str] = field(default_factory=list)        # Sanskrit search terms
+    conditions: list[str] = field(default_factory=list)
+    herb_assumed: bool = False
+
+    @property
+    def herb(self) -> str:
+        return self.herbs[0] if self.herbs else ""
+
+
+@lru_cache(maxsize=1)
+def name_table() -> dict[str, dict[str, str]]:
+    """dravya_id -> {folded name: display name} from every data source we have."""
+    kb = get_kb()
+    table: dict[str, dict[str, str]] = {}
+    for d in kb.dravyas():
+        names = table.setdefault(d["dravya_id"], {})
+        for n in [d["name_iast"], d["name_dev"], d.get("botanical_name", "")] + COMMON_NAMES.get(d["dravya_id"], []):
+            _add(names, n)
+        for r in kb.rows("synonyms", d["dravya_id"]) + kb.synonym_candidates(d["dravya_id"]):
+            _add(names, r.get("synonym_iast", ""))
+            _add(names, r.get("synonym_dev", ""))
+    return table
+
+
+def _add(names: dict, n: str) -> None:
+    n = nfc(n).strip()
+    if not n:
+        return
+    iast = dev_to_iast(n) if has_devanagari(n) else n
+    names.setdefault(fold(iast), iast)       # first spelling wins (the sheet's main IAST name)
+
+
+def names_of(dravya_id: str) -> list[str]:
+    """All IAST/Latin names of a herb (for retrieval), main name first."""
+    t = name_table().get(dravya_id, {})
+    return list(dict.fromkeys(t.values()))
+
+
+@lru_cache(maxsize=1)
+def condition_table() -> dict[str, str]:
+    kb = get_kb()
+    out = {}
+    for r in kb.rows("indications", SCOPE_HERB):
+        c = r.get("condition", "")
+        if c:
+            out[fold(c)] = c
+    return out
+
+
+def _stem_match(folded_word: str, folded_name: str) -> bool:
+    """Exact, or a declined form of the name (guḍūcyāḥ ~ guḍūcī, amṛtāyāḥ ~ amṛtā)."""
+    if folded_word == folded_name:
+        return True
+    if len(folded_name) < 4:
+        return False
+    stem = folded_name[:-1]
+    return folded_word.startswith(stem) and len(folded_word) - len(stem) <= 4
+
+
+def parse(question: str) -> Query:
+    q = Query(text=question.strip())
+    q.language = "hi" if has_devanagari(question) else "en"
+    q.iast = dev_to_iast(question) if q.language == "hi" else nfc(question)
+    toks = words(q.iast) + words(question)
+    ftoks = [fold(t) for t in toks]
+    fq = fold(q.iast) + " " + fold(question)
+
+    # herbs: single words and two-word names (Tinospora cordifolia)
+    bigrams = [a + " " + b for a, b in zip(ftoks, ftoks[1:])]
+    for did, names in name_table().items():
+        for fname, disp in names.items():
+            cands = bigrams if " " in fname else ftoks
+            if any(_stem_match(t, fname) for t in cands):
+                if did not in q.herbs:
+                    q.herbs.append(did)
+                q.matched_names.append(disp)
+    if SCOPE_HERB in q.herbs:                       # shared names (amṛtā is also used for other plants)
+        q.herbs.remove(SCOPE_HERB)
+        q.herbs.insert(0, SCOPE_HERB)
+    if not q.herbs:
+        q.herbs, q.herb_assumed = [SCOPE_HERB], True
+    q.herb_names = names_of(q.herb)
+
+    raw = question.lower() + " " + q.iast.lower()
+    for concept, (triggers, terms) in CONCEPTS.items():
+        if any((fold(t) in fq) if t.isascii() else (t in raw) for t in triggers):
+            q.concepts.append(concept)
+            q.terms += terms
+    for ft in ftoks:
+        for fc, c in condition_table().items():
+            if len(fc) >= 4 and _stem_match(ft, fc) and c not in q.conditions:
+                q.conditions.append(c)
+    # Sanskrit words typed in IAST (Āmavāta, svarasa) are search terms as they stand
+    names = {fold(n) for n in q.matched_names}
+    iast_words = [w for w in words(question) if not w.isascii() and not has_devanagari(w)
+                  and len(w) > 3 and fold(w) not in names]
+    q.terms = list(dict.fromkeys(q.terms + q.conditions + iast_words))
+    return q
+
+
+def expand(text: str) -> list[str]:
+    """Herb in `text` -> all its names (empty if no herb is named)."""
+    q = parse(text)
+    return [] if q.herb_assumed else q.herb_names
+

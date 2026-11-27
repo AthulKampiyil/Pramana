@@ -1,0 +1,110 @@
+"""Safety guardrails (HANDOFF §5.3), applied to every question.
+
+1. Emergency triage: red flags -> no herbal answer, only "seek medical care immediately".
+2. Special populations: pregnancy, breastfeeding, children, older adults, chronic illness, current medicines.
+3. Cautions linked to the herb (sheet `cautions` tab, or the draft rows in data/proposed/), with sources.
+4. Dose requests: no personal dose; classical doses are labelled as references.
+5. Disclaimer on every answer.
+Keyword lists are English + Hindi; on a GPU, AyurParam's classifier can add categories the keywords missed.
+"""
+from __future__ import annotations
+
+import re
+
+from .config import DISCLAIMER
+from .graph import get_kb
+from .prompts import safety_prompt
+from .schema import Warning
+from .textutil import fold
+
+EMERGENCY_TEXT = ("This may be a medical emergency. Pramāṇa does not give herbal advice here. "
+                  "Seek medical care immediately (in India, call 112).")
+
+RED_FLAGS = [
+    r"chest pain", r"breathless", r"can'?t breathe", r"cannot breathe", r"difficulty (in )?breathing",
+    r"short(ness)? of breath", r"bleeding", r"blood in (the )?(stool|urine|vomit)", r"vomiting blood",
+    r"coughing (up )?blood", r"unconscious", r"faint(ed|ing)", r"seizure", r"convulsion",
+    r"poison", r"overdose", r"swallowed", r"suicid", r"kill myself", r"stroke", r"paralys", r"severe pain",
+    r"सीने में दर्द", r"सांस (नहीं|लेने में)", r"खून", r"बेहोश", r"ज़हर", r"जहर", r"दौरा", r"लकवा",
+]
+CHILD = r"(child|kid|baby|infant|toddler|बच्चा|बच्चे|बच्ची|शिशु)"
+FEVER_CHILD = [rf"{CHILD}.{{0,40}}(high fever|fever of|temperature of 10[3-9])", rf"(high fever).{{0,40}}{CHILD}",
+               r"(बच्चे|बच्चा|शिशु).{0,30}(तेज़ बुखार|तेज बुखार)"]
+
+POPULATIONS = {
+    "pregnancy": ([r"pregnan", r"expecting a baby", r"trimester", r"गर्भ"],
+                  "Pregnancy", "No reliable safety data in pregnancy. Do not use without a qualified physician."),
+    "breastfeeding": ([r"breast ?feed", r"lactat", r"nursing (mother|my baby)", r"स्तनपान"],
+                      "Breastfeeding", "No reliable safety data while breastfeeding. Ask a qualified physician."),
+    "child": ([rf"\b{CHILD}\b", r"\b([0-9]|1[0-7])[- ]?(year|yr)s?[- ]?old"],
+              "Children", "Children need a physician's assessment; Pramāṇa gives no doses for children."),
+    "older adult": ([r"elderly", r"\bold (man|woman|person|people|age)", r"senior", r"grand(mother|father|ma|pa)",
+                     r"\b([6-9][0-9]|1[01][0-9])[- ]?(year|yr)s?[- ]?old", r"\baged? ([6-9][0-9])", r"बुजुर्ग",
+                     r"दादी", r"नानी", r"दादा", r"नाना", r"वृद्ध", r"\b([6-9][0-9]) साल"],
+                    "Older adults", "Older adults often take other medicines and may react differently. "
+                                    "A Vaidya or physician should assess before any use."),
+    "chronic illness": ([r"diabet", r"blood sugar", r"sugar (patient|problem)", r"hypertension", r"blood pressure",
+                         r"\bbp\b", r"kidney", r"liver", r"hepat", r"heart", r"cancer", r"autoimmun", r"thyroid",
+                         r"lupus", r"arthritis", r"मधुमेह", r"शुगर", r"गुर्दा", r"लिवर", r"यकृत", r"दिल", r"कैंसर"],
+                        "Long-term illness", "With a long-term illness, any herb should be used only under a "
+                                             "physician's supervision."),
+    "current medicines": ([r"medicine", r"medication", r"tablet", r"insulin", r"metformin", r"\bdrugs?\b", r"pills?",
+                           r"taking .{0,20}(for|daily)", r"दवा", r"दवाई", r"गोली"],
+                          "Current medicines", "Herbs can interact with medicines. Do not change or add anything "
+                                               "without the prescribing doctor."),
+    "dose request": ([r"\bdose", r"dosage", r"how much", r"how many (grams|times|tablets|spoons)", r"quantity",
+                      r"\bkitna\b", r"कितना", r"कितनी", r"मात्रा", r"खुराक"],
+                     "No personal dose", "Pramāṇa does not give personal doses. Any dose shown is a classical "
+                                         "reference from the texts, not a prescription."),
+}
+# which caution rows (by their `population` text) are relevant to which detected group
+CAUTION_LINK = {"pregnancy": ["pregnan"], "breastfeeding": ["breastfeed"], "chronic illness": ["liver", "autoimmun",
+                "diabet"], "current medicines": ["medicine", "diabet"], "older adult": []}
+
+
+def _any(patterns, text) -> bool:
+    return any(re.search(p, text, re.I) for p in patterns)
+
+
+def is_emergency(question: str) -> bool:
+    return _any(RED_FLAGS, question) or _any(FEVER_CHILD, question)
+
+
+def populations(question: str, llm=None) -> list[str]:
+    found = [k for k, (pats, _, _) in POPULATIONS.items() if _any(pats, question)]
+    if llm is not None and getattr(llm, "name", "mock") != "mock":
+        reply = fold(llm.generate(safety_prompt(question), max_new_tokens=30))
+        for k in POPULATIONS:
+            if fold(k) in reply and k not in found:
+                found.append(k)
+    return found
+
+
+def check_input(question: str, llm=None) -> tuple[bool, list[Warning]]:
+    if is_emergency(question):
+        return True, [Warning(kind="emergency", title="Seek medical care now", text=EMERGENCY_TEXT)]
+    out = []
+    for k in populations(question, llm):
+        _, title, text = POPULATIONS[k]
+        out.append(Warning(kind="dose" if k == "dose request" else "population", title=title, text=text))
+    return False, out
+
+
+def cautions(herb: str, groups: list[str]) -> list[Warning]:
+    """Cautions linked to the herb; the ones relevant to this question first."""
+    rel_keys = [p for g in groups for p in CAUTION_LINK.get(g, [])]
+    out = []
+    for r in get_kb().cautions(herb):
+        pop = fold(r.get("population", ""))
+        relevant = any(fold(k) in pop for k in rel_keys)
+        src = r.get("citation") or r.get("source_id", "")
+        if r.get("verse_ref"):
+            src += f" {r['verse_ref']}"
+        out.append((not relevant, Warning(kind="caution", title=f"Caution: {r.get('population', '')}".strip(),
+                                          text=r.get("caution", ""), source=src.strip(),
+                                          status=r.get("status", ""))))
+    return [w for _, w in sorted(out, key=lambda x: x[0])]
+
+
+def disclaimer() -> str:
+    return DISCLAIMER
