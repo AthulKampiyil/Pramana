@@ -1,3 +1,6 @@
+
+
+
 # Pramāṇa build plan (Techfest AyushTech, 26 Nov → 18 Dec 2026)
 
 Pramāṇa answers questions about **Guḍūcī as a Medhya Rasāyana** only from the classical texts.
@@ -151,6 +154,7 @@ All facts go through the Google Sheet (shared with the IKS project). Download it
   the Hindi *amṛtā* question and the elderly-mother-on-diabetes-medicine question.
 
 ### 30 Nov: freeze
+
 - [ ] Tests pass; README setup up to date.
 - [ ] Demo answers precomputed and cached.
 - [ ] Report draft (E3 + BAMS): architecture, data sources (docs/resources.md), first numbers on 20 questions
@@ -235,3 +239,4 @@ All facts go through the Google Sheet (shared with the IKS project). Download it
 
 ## 10. Open items
 See HANDOFF §11.
+
