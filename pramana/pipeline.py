@@ -1,0 +1,103 @@
+"""answer(question) -> Answer: the whole Pramāṇa flow (PLAN.md §3.1).
+
+    safety.check_input -> synonyms.parse -> retrieve.search -> AyurParam answer -> verify.check
+    -> safety cautions + dose labels + disclaimer
+
+    python -m pramana.pipeline "Which form of Guḍūcī is used for memory?"
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+
+from . import retrieve, safety, synonyms, verify
+from .config import get_settings
+from .llm import LLM, get_llm
+from .prompts import SYSTEM, answer_prompt, plain_prompt
+from .schema import Answer
+
+NOT_FOUND_TEXT = "This is not found in the texts available to Pramāṇa."
+
+
+def answer(question: str, llm: LLM | None = None, include_plain: bool = False, verify_mode: str | None = None,
+           top_k: int | None = None) -> Answer:
+    s = get_settings()
+    llm = llm or get_llm()
+    mode = verify_mode or s.verify
+    if mode == "llm" and llm.name == "mock":
+        mode = "overlap"
+    t = {}
+    t0 = time.time()
+    a = Answer(question=question.strip(), backend=llm.name, verify_mode=mode, disclaimer=safety.disclaimer())
+
+    use_llm_safety = llm if mode == "llm" else None
+    emergency, warnings = safety.check_input(question, use_llm_safety)
+    t["safety_in"] = time.time() - t0
+    if emergency:
+        a.emergency, a.warnings = True, warnings
+        a.timings = {k: round(v, 3) for k, v in t.items()}
+        return a
+
+    q = synonyms.parse(question)
+    a.language, a.herb = q.language, q.herb
+    t1 = time.time()
+    a.evidence = retrieve.search(q, k=top_k or s.top_k)
+    a.disagreements = retrieve.disagreements(q)
+    t["retrieve"] = time.time() - t1
+
+    groups = [w.title for w in warnings]
+    pops = [k for k, (_, title, _) in safety.POPULATIONS.items() if title in groups]
+    a.warnings = warnings + safety.cautions(q.herb, pops)
+
+    t2 = time.time()
+    if a.evidence:
+        a.raw_answer = llm.generate(answer_prompt(question, a.evidence, q.language), system=SYSTEM)
+    else:
+        a.raw_answer = NOT_FOUND_TEXT
+    t["generate"] = time.time() - t2
+
+    t3 = time.time()
+    a.verified, a.unverified = verify.check(a.raw_answer, a.evidence, mode=mode, llm=llm)
+    a.not_found = not a.evidence or (not any(x.citations for x in a.verified) and
+                                     any("not found" in x.text.lower() for x in a.verified))
+    t["verify"] = time.time() - t3
+
+    if include_plain:
+        t4 = time.time()
+        a.plain_answer = llm.generate(plain_prompt(question))
+        t["plain"] = time.time() - t4
+    t["total"] = time.time() - t0
+    a.timings = {k: round(v, 3) for k, v in t.items()}
+    return a
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("question")
+    ap.add_argument("--plain", action="store_true", help="also ask plain AyurParam (no retrieval)")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    res = answer(a.question, include_plain=a.plain)
+    if a.json:
+        print(json.dumps(res.to_dict(), ensure_ascii=False, indent=2))
+        return
+    for w in res.warnings:
+        print(f"! {w.title}: {w.text}" + (f" [{w.source}]" if w.source else ""))
+    print("\nVerified:")
+    for x in res.verified:
+        print(f"  {x.text} {x.citations}")
+    print("Unverified:")
+    for x in res.unverified:
+        print(f"  {x.text} {x.citations} ({x.reason})")
+    print("\nEvidence:")
+    for e in res.evidence:
+        print(f"  {e.eid} {e.source_name} {e.ref} [{e.status}] {'; '.join(e.facts)[:100]}")
+    print("\n" + res.disclaimer, f"\n{res.timings}")
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    main()

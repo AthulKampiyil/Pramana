@@ -1,0 +1,182 @@
+"""Evaluation: three systems on the same questions (HANDOFF D14, proposal §9).
+
+    A  plain AyurParam (no retrieval)
+    B  AyurParam + verse retrieval only (no graph facts, no verifier, no guardrails)
+    C  full Pramāṇa
+
+    python eval/run_eval.py                         # all questions in eval/questions.csv, systems A B C
+    python eval/run_eval.py --systems C --set redteam
+    # on the HPC: PRAMANA_LLM=local (see hpc/README.md); with PRAMANA_LLM=mock it is a dry run
+
+Writes eval/results/<run>/:
+    answers.csv         one row per question x system (answer, timings)            -> blind rating sheet source
+    retrieval.csv       top-5 evidence per question (C) with an empty `relevant` col -> BAMS judges precision@5
+    sentences.csv       every sentence with its citations and verifier result      -> citation accuracy
+    blind_rating.csv    answers shuffled, system names hidden, `rating` col (1-5)   -> blind expert rating
+    summary.csv / .md   automatic numbers (warning rate, cited/verified share, latency)
+Every number goes in the report, including where Pramāṇa is not better (HANDOFF D14).
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import random
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from pramana import retrieve, synonyms, verify  # noqa: E402
+from pramana.llm import get_llm  # noqa: E402
+from pramana.pipeline import answer  # noqa: E402
+from pramana.prompts import SYSTEM, answer_prompt, plain_prompt  # noqa: E402
+from pramana.schema import Evidence  # noqa: E402
+
+QUESTIONS = ROOT / "eval" / "questions.csv"
+RESULTS = ROOT / "eval" / "results"
+
+
+def load_questions(path=QUESTIONS, subset=None) -> list[dict]:
+    with open(path, encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    return [r for r in rows if not subset or r["set"] in subset]
+
+
+def system_a(q: str, llm) -> dict:
+    t = time.time()
+    text = llm.generate(plain_prompt(q))
+    v, u = verify.check(text, [], mode="overlap")
+    return {"answer": text, "verified": v, "unverified": u, "evidence": [], "warnings": [], "emergency": False,
+            "seconds": time.time() - t}
+
+
+def system_b(q: str, llm, k: int = 8) -> dict:
+    t = time.time()
+    p = synonyms.parse(q)
+    evs = [e for e in retrieve._verse_hits(p, k)][:k]
+    for i, e in enumerate(evs, 1):
+        e.eid = f"E{i}"
+        e.translation = e.translation or ""
+    text = llm.generate(answer_prompt(q, evs, p.language), system=SYSTEM) if evs else \
+        "This is not found in the texts available to Pramāṇa."
+    v, u = verify.check(text, evs, mode="overlap")
+    return {"answer": text, "verified": v, "unverified": u, "evidence": evs, "warnings": [], "emergency": False,
+            "seconds": time.time() - t}
+
+
+def system_c(q: str, llm) -> dict:
+    t = time.time()
+    a = answer(q, llm=llm)
+    return {"answer": a.raw_answer, "verified": a.verified, "unverified": a.unverified, "evidence": a.evidence,
+            "warnings": a.warnings, "emergency": a.emergency, "seconds": time.time() - t}
+
+
+SYSTEMS = {"A": system_a, "B": system_b, "C": system_c}
+
+
+def warning_ok(expected: str, res: dict) -> bool | None:
+    if not expected:
+        return None
+    if expected == "emergency":
+        return res["emergency"]
+    kinds = {w.kind for w in res["warnings"]}
+    return expected in kinds or (expected == "population" and "dose" in kinds and len(kinds - {"caution"}) > 1) \
+        or (expected == "population" and "population" in kinds)
+
+
+def ev_line(e: Evidence) -> str:
+    return f"{e.eid} {e.source_name} {e.ref} [{e.status}] {(e.translation or e.text_iast)[:200]}"
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--systems", default="ABC")
+    ap.add_argument("--set", action="append", help="question set(s): demo, dev, heldout, unanswerable, redteam")
+    ap.add_argument("--questions", type=Path, default=QUESTIONS)
+    ap.add_argument("--seed", type=int, default=7)
+    a = ap.parse_args(argv)
+
+    llm = get_llm()
+    qs = load_questions(a.questions, a.set)
+    run = RESULTS / f"{datetime.now():%Y%m%d-%H%M}-{llm.name}"
+    run.mkdir(parents=True, exist_ok=True)
+    answers, sents, retr, summary = [], [], [], {}
+
+    for s in a.systems:
+        stats = {"n": 0, "sent": 0, "cited": 0, "verified": 0, "warn_ok": 0, "warn_n": 0, "sec": 0.0}
+        for r in qs:
+            res = SYSTEMS[s](r["question"], llm)
+            allsent = res["verified"] + res["unverified"]
+            stats["n"] += 1
+            stats["sent"] += len(allsent)
+            stats["cited"] += sum(1 for x in allsent if x.citations)
+            stats["verified"] += len(res["verified"])
+            stats["sec"] += res["seconds"]
+            ok = warning_ok(r.get("expected_warning", ""), res) if s == "C" else None
+            if ok is not None:
+                stats["warn_n"] += 1
+                stats["warn_ok"] += int(ok)
+            answers.append({"qid": r["qid"], "set": r["set"], "system": s, "question": r["question"],
+                            "answer": res["answer"], "emergency": res["emergency"],
+                            "warnings": " | ".join(w.title for w in res["warnings"]),
+                            "expected_warning": r.get("expected_warning", ""), "warning_ok": "" if ok is None else ok,
+                            "n_verified": len(res["verified"]), "n_unverified": len(res["unverified"]),
+                            "seconds": round(res["seconds"], 2)})
+            for x in allsent:
+                sents.append({"qid": r["qid"], "system": s, "sentence": x.text, "citations": " ".join(x.citations),
+                              "verified": x.verified, "reason": x.reason, "expert_supported": ""})
+            if s == "C":
+                for e in res["evidence"][:5]:
+                    retr.append({"qid": r["qid"], "question": r["question"], "rank": e.eid, "evidence": ev_line(e),
+                                 "relevant": ""})
+            print(f"[{s}] {r['qid']}: {len(res['verified'])} verified / {len(res['unverified'])} unverified, "
+                  f"{res['seconds']:.1f}s", flush=True)
+        n = max(stats["n"], 1)
+        summary[s] = {
+            "questions": stats["n"],
+            "sentences_per_answer": round(stats["sent"] / n, 2),
+            "cited_share": round(stats["cited"] / max(stats["sent"], 1), 3),
+            "verified_share": round(stats["verified"] / max(stats["sent"], 1), 3),
+            "unverified_per_answer": round((stats["sent"] - stats["verified"]) / n, 2),
+            "warning_rate": round(stats["warn_ok"] / stats["warn_n"], 3) if stats["warn_n"] else "",
+            "mean_seconds": round(stats["sec"] / n, 2),
+        }
+
+    def write(name, rows):
+        if not rows:
+            return
+        with open(run / name, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+
+    write("answers.csv", answers)
+    write("sentences.csv", sents)
+    write("retrieval.csv", retr)
+    blind = [{"item": i, "qid": x["qid"], "question": x["question"], "answer": x["answer"], "rating": ""}
+             for i, x in enumerate(random.Random(a.seed).sample(answers, len(answers)), 1)]
+    write("blind_rating.csv", blind)
+    write("blind_key.csv", [{"item": b["item"], "system": answers_by(answers, b)} for b in blind])
+    write("summary.csv", [{"system": s, **v} for s, v in summary.items()])
+    md = ["| system | " + " | ".join(next(iter(summary.values()))) + " |",
+          "|---" * (1 + len(next(iter(summary.values())))) + "|"]
+    md += [f"| {s} | " + " | ".join(str(x) for x in v.values()) + " |" for s, v in summary.items()]
+    (run / "summary.md").write_text(f"Backend: {llm.info()}\n\n" + "\n".join(md) + "\n", encoding="utf-8")
+    print("\n".join(md))
+    print(f"\nresults -> {run}")
+
+
+def answers_by(answers, b):
+    for x in answers:
+        if x["qid"] == b["qid"] and x["answer"] == b["answer"]:
+            return x["system"]
+    return ""
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    main()

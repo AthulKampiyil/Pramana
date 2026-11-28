@@ -20,3 +20,7 @@ eval/results/raw/
 # office / OS clutter
 ~$*.xlsx
 .DS_Store
+
+# job logs (HPC)
+logs/
+

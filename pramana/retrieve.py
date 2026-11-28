@@ -1,0 +1,168 @@
+"""Gather the evidence for a question: knowledge-graph facts (grouped per verse) and verses from the text
+index; remove duplicates; rank (verse-cited and reviewed first, then relevance); number them E1…En.
+Also finds where the texts disagree (opposite guṇa / vīrya values from different sources)."""
+from __future__ import annotations
+
+from collections import defaultdict
+
+from pipeline.build_kb import GUNA_OPPOSITES, VIRYA_OPPOSITES
+
+from . import terms as termdb
+from .graph import STATUS_RANK, get_kb, weakest
+from .index import get_embedder, get_index
+from .schema import Disagreement, Evidence
+from .synonyms import Query
+from .textutil import dev_to_iast, fold, folded_content, has_devanagari
+
+TAB_FACT = {
+    "properties": lambda r: f"{r['property_type']}: {r['value']}"
+                            + (f" (part: {r['plant_part']})" if r.get("plant_part") else "")
+                            + (f" (as {r['context_kalpana']})" if r.get("context_kalpana") else ""),
+    "prescriptions": lambda r: "; ".join(x for x in [
+        f"form (kalpanā): {r['kalpana']}" if r.get("kalpana") else "",
+        f"vehicle (anupāna): {r['anupana']}" if r.get("anupana") else "",
+        f"part: {r['plant_parts']}" if r.get("plant_parts") else "",
+        f"for: {r['indications']}" if r.get("indications") else "",
+        f"classical dose: {r['dose_note']}" if r.get("dose_note") else "",
+        f"formulation: {r['formulation']}" if r.get("formulation") else ""] if x),
+    "indications": lambda r: f"indication: {r['condition']}",
+    "synonyms": lambda r: f"synonym: {r['synonym_iast']}",
+}
+TAB_CONCEPT = {"properties": {"properties", "medhya", "rasayana", "form"},
+               "prescriptions": {"form", "vehicle", "medhya", "rasayana", "why", "dose"},
+               "indications": {"medhya", "rasayana"}, "synonyms": set()}
+
+
+def _fact_groups(q: Query) -> list[Evidence]:
+    kb, names = get_kb(), get_kb().sources()
+    groups: dict[tuple, list[dict]] = defaultdict(list)
+    for tab in ("prescriptions", "properties", "indications", "synonyms"):
+        for r in kb.rows(tab, q.herb):
+            if r.get("status") == "legacy_unsourced" or not r.get("source_id"):
+                continue   # no source -> never used as evidence
+            groups[(r["source_id"], r["verse_ref"])].append(r)
+    out = []
+    for (src, ref), rows in groups.items():
+        dev = next((r.get("verse_dev", "") for r in rows if r.get("verse_dev")), "")
+        tr = next((r.get("translation", "") for r in rows if r.get("translation")), "")
+        facts = list(dict.fromkeys(TAB_FACT[r["_tab"]](r) for r in rows))
+        notes = list(dict.fromkeys(r.get("check_note", "") for r in rows if r.get("check_note")))
+        ev = Evidence(eid="", kind="fact", source_id=src, source_name=names.get(src, src), ref=ref,
+                      text_dev=dev, text_iast=dev_to_iast(dev) if has_devanagari(dev) else dev, translation=tr,
+                      facts=facts, status=weakest(r.get("status", "") for r in rows),
+                      claim_ids=[r.get("claim_id") or r.get("rx_id") or r.get("ind_id") or r.get("syn_id") or r.get("id", "")
+                                 for r in rows], note=" | ".join(notes))
+        ev.score = _fact_score(ev, rows, q)
+        out.append(ev)
+    return out
+
+
+def _fact_score(ev: Evidence, rows: list[dict], q: Query) -> float:
+    s = 1.0
+    tabs = {r["_tab"] for r in rows}
+    s += sum(1.5 for t in tabs for c in q.concepts if c in TAB_CONCEPT.get(t, ()))
+    hay = fold(" ".join(ev.facts) + " " + ev.translation + " " + ev.text_iast)
+    s += sum(1.0 for t in q.terms if len(fold(t)) >= 4 and fold(t)[:-1] in hay)
+    s += sum(2.0 for c in q.conditions if fold(c)[:-1] in hay)
+    qwords = folded_content(q.text)
+    s += 0.5 * len(qwords & folded_content(ev.english()))
+    if "prescriptions" in tabs and ({"form", "medhya", "why"} & set(q.concepts)):
+        s += 2.0
+    if ev.text_dev or ev.text_iast:
+        s += 0.5
+    s -= 0.25 * STATUS_RANK.get(ev.status, 6) / 6
+    return round(s, 3)
+
+
+def _verse_hits(q: Query, k: int) -> list[Evidence]:
+    idx = get_index()
+    terms = q.terms or ["medhya", "rasāyana"]
+    hits = idx.search(terms, herb_names=q.herb_names, k=k)
+    names = get_kb().sources()
+    return [Evidence(eid="", kind="verse", source_id=d.source, source_name=names.get(d.source, d.source),
+                     ref=d.ref, text_iast=d.text, status="text", note=f"from the {d.origin} text index",
+                     score=round(s / 4, 3)) for d, s in hits]
+
+
+def _rerank_embed(q: Query, evs: list[Evidence]) -> None:
+    emb = get_embedder()
+    if not emb:
+        return
+    with_en = [e for e in evs if e.english()]
+    if not with_en:
+        return
+    import numpy as np
+    qv = emb.encode([q.text], query=True)[0]
+    vs = emb.encode([e.english() for e in with_en])
+    for e, sim in zip(with_en, np.asarray(vs) @ qv):
+        e.score = round(e.score + 3.0 * float(sim), 3)
+
+
+def _same(a: Evidence, b: Evidence) -> bool:
+    if a.source_id != b.source_id:
+        return False
+    if fold(a.ref) == fold(b.ref):
+        return True
+    # sheet "Ci 1.3.30–31" covers index "Ci 1.3.30" and "Ci 1.3.31"
+    return _in_range(a.ref, b.ref) or _in_range(b.ref, a.ref)
+
+
+def _in_range(range_ref: str, ref: str) -> bool:
+    try:
+        head, last = range_ref.replace("-", "–").split("–")
+        first = int(head.rsplit(".", 1)[1])
+        n = int(ref.rsplit(".", 1)[1])
+        return head.rsplit(".", 1)[0] == ref.rsplit(".", 1)[0] and first <= n <= int(last)
+    except (ValueError, IndexError):
+        return False
+
+
+def search(q: Query, k: int = 8) -> list[Evidence]:
+    facts = _fact_groups(q)
+    verses = _verse_hits(q, k=k * 2)
+    verses = [v for v in verses if not any(_same(f, v) for f in facts)]
+    _rerank_embed(q, facts + verses)
+    facts.sort(key=lambda e: (-e.score, STATUS_RANK.get(e.status, 6)))
+    verses.sort(key=lambda e: -e.score)
+    n_verse = min(len(verses), max(2, k // 3))          # always leave room for verses from the texts
+    evs = facts[:k - n_verse] + verses[:k - min(len(facts), k - n_verse)]
+    for e in evs:
+        e.terms = termdb.meanings(_terms_in(e))
+    evs = evs[:k]
+    for i, e in enumerate(evs, 1):
+        e.eid = f"E{i}"
+    return evs
+
+
+TERM_FACTS = ("rasa", "guna", "virya", "vipaka", "karma", "dosha_karma", "form (kalpanā)", "vehicle (anupāna)")
+
+
+def _terms_in(e: Evidence) -> list[str]:
+    """Property, action and form values only: indication words are ambiguous in NAMASTE (kuṣṭha = disease or plant)."""
+    out = []
+    for f in e.facts:
+        for part in f.split(";"):
+            if ":" in part:
+                kind, vals = part.split(":", 1)
+                if kind.strip() in TERM_FACTS:
+                    out += [x.strip() for x in vals.split("(")[0].split(",")]
+    return list(dict.fromkeys(t for t in out if t))
+
+
+def disagreements(q: Query) -> list[Disagreement]:
+    """Opposite values for the same property from different sources (e.g. vīrya śīta vs uṣṇa)."""
+    pairs = {("guna", a, b) for a, b in GUNA_OPPOSITES} | {("virya", a, b) for a, b in VIRYA_OPPOSITES}
+    by: dict[tuple, set] = defaultdict(set)
+    for r in get_kb().rows("properties", q.herb):
+        if r.get("source_id") and r.get("property_type") in ("guna", "virya"):
+            part = r.get("plant_part", "") or "whole"
+            by[(r["property_type"], part, r["value"])].add(r["source_id"])
+    out = []
+    for t, a, b in sorted(pairs):
+        parts = {p for (tt, p, v) in by if tt == t and v in (a, b)}
+        for part in sorted(parts):
+            sa, sb = by.get((t, part, a), set()), by.get((t, part, b), set())
+            if sa and sb:
+                note = "" if part == "whole" else f"plant part: {part}"
+                out.append(Disagreement(property_type=t, values={a: sorted(sa), b: sorted(sb)}, note=note))
+    return out

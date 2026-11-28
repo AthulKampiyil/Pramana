@@ -1,0 +1,11 @@
+# Extra packages to run AyurParam (HPC GPU node, Colab, or a strong CPU machine). Not needed for PRAMANA_LLM=mock.
+# Install the torch build that matches the cluster's CUDA if the default one does not see the GPU
+# (see https://pytorch.org/get-started/locally/).
+torch>=2.3
+transformers>=4.44
+accelerate>=0.33
+huggingface_hub>=0.24
+sentencepiece>=0.2
+# optional: 4-bit loading (PRAMANA_LOAD_4BIT=1) and the search-only embedding model (PRAMANA_EMBED_MODEL)
+bitsandbytes>=0.43; platform_system == "Linux"
+sentence-transformers>=3.0
