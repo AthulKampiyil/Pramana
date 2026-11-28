@@ -2,12 +2,26 @@
 
 Updated 28 Nov 2026. Code on branch `feat/pramana-core` (merge into `main` after review, PLAN §8).
 
-## Built and tested (48 tests pass, sheet check 0 errors)
+## Progress estimate
+
+| Part of the Phase 2 submission | Done | What is missing |
+|---|---|---|
+| Code: pipeline, safety, verifier, app, HPC/Colab scripts, evaluation runner | ~85% | real-model tuning after the first AyurParam run |
+| Data: facts and cautions in the sheet, reviewed | ~25% | BAMS entry and review (PLAN §4) |
+| AyurParam really run (cache, timings, prompt format) | 0% | HPC or Colab run |
+| Hosting: Space + AuraDB | ~30% (scripts ready) | accounts, secrets, first deploy |
+| Evaluation numbers | ~25% (tools ready) | GPU run, BAMS judging, more questions |
+| Report | ~10% (outline) | writing, numbers, screenshots |
+| **Phase 2 overall** | **about 60%** | |
+| Whole project to the finale (incl. 2–18 Dec work) | about 45% | evaluation, fixes, video, slides, rehearsal |
+
+## Built and tested (51 tests pass, sheet check 0 errors)
 
 | Phase (PLAN §5) | Done |
 |---|---|
 | **27 Nov set-up** | `pramana/` package; settings from `.env`; AyurParam backends `mock` / `local` / `remote`; HTTP worker for the HPC GPU (token-protected); answer cache; HPC scripts (`hpc/`: set-up, SLURM jobs, SSH tunnel); GPU requirements |
 | **28 Nov pieces** | herb names in any script (Giloy, अमृता, amrta → Guḍūcī); memory words → Medhya vocabulary; facts from AuraDB or straight from the sheet; verse index over ~33,000 verses (SARIT Caraka, Suśruta, Aṣṭāṅga Hṛdaya; GRETIL Nighaṇṭus, Amarakośa; sheet verses; e-Nighantu); e-Nighantu fetcher and parser; grounded-answer prompt; verifier (Verified / Unverified); safety guardrails (emergency, special populations in English + Hindi, cautions, no personal dose, disclaimer); the public **Ask the texts** page (`app/ask.py`) |
+| **28 Nov, later** | Cakrapāṇi's Āyurvedadīpikā (SARIT) in the index (6,049 passages): demo 3 now gets the commentary on Vimāna 1.10 (*ekasyaiva hi dravyasya kalpanāviśeṣeṇa guṇāntarāṇi bhavanti*) as evidence; declined Sanskrit forms are found from their stem; `build_kb.py` checks and loads a `cautions` tab when the sheet has one; Colab notebook (`notebooks/colab_gpu.ipynb`) as GPU backup |
 | **29 Nov (partly)** | evaluation runner for systems A/B/C (`eval/run_eval.py`) with 5 demo + 20 red-team questions; blind rating and judging sheets; Space deployment script (`deploy/`); report outline (`docs/report_outline.md`) |
 
 Checked with the mock backend: all 5 demo questions run end to end; the red-team set gets the right warning every
@@ -26,7 +40,9 @@ time (21/21 with an expected warning); the page shows warnings, cited answer, ev
 | **BAMS lead** | Judge retrieval and answers | `retrieval.csv` (`relevant`), `sentences.csv` (`expert_supported`), `blind_rating.csv` (`rating`) |
 | **BAMS + team** | ~50 dev, ~20 held-out, ~10 unanswerable questions | add rows to `eval/questions.csv` (sets `dev`, `heldout`, `unanswerable`) |
 | **E1** | e-Nighantu book paths | `BOOKS` in `pramana/enighantu.py` has only Madanādi (the site's start page); add the other books from the site menu |
-| **E1** | `cautions` tab in `build_kb.py` | add to `TABS` once the tab exists in the sheet |
+| **BAMS lead** | English meaning for the commentary passages used in demo 3 | AyurParam reads English better than Sanskrit; add the meaning of CS-AD Vi 1.10 as a sheet row so it shows as a fact with translation |
+| **Team leader** | Create the `cautions` tab in the Google Sheet | columns as in `data/proposed/pramana_cautions.csv`; `build_kb.py` already checks and loads it |
+| **After merging** | Colab notebook clones `feat/pramana-core` | change `-b feat/pramana-core` to `main` |
 | **E3** | Report | `docs/report_outline.md` |
 
 ## Requirements

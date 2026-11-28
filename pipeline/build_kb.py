@@ -33,6 +33,11 @@ TABS = {
     "indications": ["ind_id", "dravya_id", "condition", "faculty_affected", "source_id", "verse_ref",
                     "verse_dev", "legacy_note"],
 }
+# Tabs checked and loaded only when the sheet has them (PLAN §4: cautions, cited like any fact)
+OPTIONAL_TABS = {
+    "cautions": ["caution_id", "dravya_id", "caution", "population", "kind", "source_id", "verse_ref", "citation",
+                 "note"],
+}
 WORKFLOW = ["entered_by", "status", "checked_by", "check_note", "vari_decision", "vari_note"]
 CLAIM_TABS = {"synonyms": "syn_id", "prescriptions": "rx_id", "properties": "claim_id", "indications": "ind_id"}
 
@@ -147,6 +152,27 @@ def validate(data):
         in_vocab("indications", i + 2, "faculty_affected", r["faculty_affected"], "faculty")
         if not r["condition"]:
             errors.append(f"indications row {i + 2}: empty condition")
+
+    if "cautions" in data:
+        df = data["cautions"]
+        missing = [c for c in OPTIONAL_TABS["cautions"] + WORKFLOW if c not in df.columns]
+        if missing:
+            errors.append(f"cautions: missing columns {missing}")
+            return errors, warnings, vocab
+        check_ids("cautions", "caution_id")
+        for i, r in df.iterrows():
+            row = i + 2
+            if r["dravya_id"] not in dravyas:
+                errors.append(f"cautions row {row}: unknown dravya_id '{r['dravya_id']}'")
+            if r["source_id"] and r["source_id"] not in sources:
+                errors.append(f"cautions row {row}: unknown source_id '{r['source_id']}'")
+            in_vocab("cautions", row, "status", r["status"], "status")
+            if not r["status"]:
+                errors.append(f"cautions row {row}: empty status")
+            if not r["caution"]:
+                errors.append(f"cautions row {row}: empty caution")
+            if not (r["source_id"] or r["citation"]):
+                warnings.append(f"cautions {r['caution_id']}: no source or citation yet")
     return errors, warnings, vocab
 
 
@@ -287,6 +313,16 @@ def load(data, vocab, include_rejected):
         "FOREACH (_ IN CASE WHEN f IS NULL THEN [] ELSE [1] END | MERGE (cond)-[:AFFECTS]->(f)) "
         + link_common, rows=claim_rows("indications", "ind_id"))
 
+    # ---- cautions (optional tab)
+    if "cautions" in data:
+        run("UNWIND $rows AS r MERGE (c:KB:Claim:CautionClaim {id: r.id}) SET c += r.wf, "
+            "c.caution = r.caution, c.population = r.population, c.kind = r.kind, c.citation = r.citation, "
+            "c.note = r.note "
+            "WITH c, r MATCH (d:Dravya {id: r.dravya_id}) MERGE (d)-[:HAS_CAUTION]->(c) "
+            "WITH c, r OPTIONAL MATCH (v:Verse {key: r.vkey}) "
+            "FOREACH (_ IN CASE WHEN v IS NULL THEN [] ELSE [1] END | MERGE (c)-[:STATED_IN]->(v))",
+            rows=claim_rows("cautions", "caution_id"))
+
     records, _, _ = driver.execute_query(
         "MATCH (n:KB) UNWIND labels(n) AS l WITH l WHERE l <> 'KB' RETURN l AS label, count(*) AS n "
         "ORDER BY label", database_=db)
@@ -304,7 +340,7 @@ def main():
 
     data = load_sheet(args.sheet)
     errors, warnings, vocab = validate(data)
-    for tab in CLAIM_TABS:
+    for tab in list(CLAIM_TABS) + list(OPTIONAL_TABS):
         if tab in data and "status" in data[tab]:
             print(f"{tab:14} {len(data[tab]):4} rows  " +
                   "  ".join(f"{k}={v}" for k, v in sorted(Counter(data[tab]['status']).items())))
