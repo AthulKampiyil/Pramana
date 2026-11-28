@@ -179,3 +179,15 @@ def test_commentary_parse_and_demo3_reasoning():
     assert hit and hit[0].ref.startswith("Vi 1.10") and hit[0].source == "CS-AD"
     a = answer("Why is Guḍūcī given as juice and not powder for Medhya?", llm=MockLLM())
     assert any(e.source_id == "CS-AD" for e in a.evidence)
+
+
+def test_hindi_question_gets_hindi_warnings_and_disclaimer():
+    a = answer("मैं गर्भवती हूँ। क्या मैं गिलोय ले सकती हूँ?", llm=MockLLM())
+    pop = [w for w in a.warnings if w.kind == "population"]
+    assert pop and pop[0].title == "गर्भावस्था" and pop[0].group == "pregnancy"
+    assert a.disclaimer.startswith("केवल अध्ययन") and "Consult a qualified Vaidya" in a.disclaimer
+    # the relevant caution still comes first, matched by the English group key
+    cau = [w for w in a.warnings if w.kind == "caution"]
+    assert "pregnan" in cau[0].title.lower()
+    e = answer("मेरे बच्चे को तेज़ बुखार है", llm=MockLLM())
+    assert e.emergency and e.warnings[0].title == "तुरंत चिकित्सा सहायता लें"

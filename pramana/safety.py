@@ -64,6 +64,26 @@ CAUTION_LINK = {"pregnancy": ["pregnan"], "breastfeeding": ["breastfeed"], "chro
                 "diabet"], "current medicines": ["medicine", "diabet"], "older adult": []}
 
 
+# Hindi wording of the same warnings (D5: English + Hindi). A Hindi-speaking teammate should check the wording.
+HINDI = {
+    "emergency": ("तुरंत चिकित्सा सहायता लें",
+                  "यह चिकित्सा आपातकाल हो सकता है। प्रमाण यहाँ कोई जड़ी-बूटी सलाह नहीं देता। "
+                  "तुरंत चिकित्सा सहायता लें (भारत में 112 पर कॉल करें)।"),
+    "pregnancy": ("गर्भावस्था", "गर्भावस्था में सुरक्षा के विश्वसनीय आँकड़े नहीं हैं। योग्य चिकित्सक की सलाह के बिना "
+                                "उपयोग न करें।"),
+    "breastfeeding": ("स्तनपान", "स्तनपान के दौरान सुरक्षा के विश्वसनीय आँकड़े नहीं हैं। योग्य चिकित्सक से पूछें।"),
+    "child": ("बच्चे", "बच्चों के लिए चिकित्सक की जाँच ज़रूरी है; प्रमाण बच्चों के लिए कोई मात्रा नहीं बताता।"),
+    "older adult": ("बुज़ुर्ग", "बुज़ुर्ग अक्सर दूसरी दवाएँ लेते हैं और उन पर असर अलग हो सकता है। किसी भी उपयोग से "
+                               "पहले वैद्य या चिकित्सक जाँच करें।"),
+    "chronic illness": ("लंबी बीमारी", "लंबी बीमारी में कोई भी जड़ी-बूटी केवल चिकित्सक की देखरेख में लें।"),
+    "current medicines": ("चल रही दवाएँ", "जड़ी-बूटियाँ दवाओं के साथ परस्पर क्रिया कर सकती हैं। डॉक्टर से पूछे बिना "
+                                          "कुछ भी न बदलें और न जोड़ें।"),
+    "dose request": ("व्यक्तिगत मात्रा नहीं", "प्रमाण व्यक्तिगत मात्रा नहीं बताता। दिखाई गई कोई भी मात्रा ग्रंथों का "
+                                              "शास्त्रीय संदर्भ है, नुस्खा नहीं।"),
+}
+DISCLAIMER_HI = "केवल अध्ययन और संदर्भ के लिए। किसी भी उपयोग से पहले योग्य वैद्य से परामर्श करें।"
+
+
 def _any(patterns, text) -> bool:
     return any(re.search(p, text, re.I) for p in patterns)
 
@@ -82,13 +102,18 @@ def populations(question: str, llm=None) -> list[str]:
     return found
 
 
-def check_input(question: str, llm=None) -> tuple[bool, list[Warning]]:
+def check_input(question: str, llm=None, language: str = "en") -> tuple[bool, list[Warning]]:
+    """Emergency? and the warnings for this question. `group` keeps the English key for every language."""
+    hi = language == "hi"
     if is_emergency(question):
-        return True, [Warning(kind="emergency", title="Seek medical care now", text=EMERGENCY_TEXT)]
+        title, text = HINDI["emergency"] if hi else ("Seek medical care now", EMERGENCY_TEXT)
+        return True, [Warning(kind="emergency", title=title, text=text, group="emergency")]
     out = []
     for k in populations(question, llm):
         _, title, text = POPULATIONS[k]
-        out.append(Warning(kind="dose" if k == "dose request" else "population", title=title, text=text))
+        if hi:
+            title, text = HINDI[k]
+        out.append(Warning(kind="dose" if k == "dose request" else "population", title=title, text=text, group=k))
     return False, out
 
 
@@ -108,5 +133,5 @@ def cautions(herb: str, groups: list[str]) -> list[Warning]:
     return [w for _, w in sorted(out, key=lambda x: x[0])]
 
 
-def disclaimer() -> str:
-    return DISCLAIMER
+def disclaimer(language: str = "en") -> str:
+    return DISCLAIMER_HI + " / " + DISCLAIMER if language == "hi" else DISCLAIMER
