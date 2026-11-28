@@ -58,8 +58,9 @@ time (21/21 with an expected warning); the page shows warnings, cited answer, ev
 
 ## Secrets: never in git or in chat
 
-No API key is needed to run the prototype with the mock backend, or to download AyurParam (public model; if the
-model page asks you to accept terms, `huggingface-cli login` on the HPC). The only secrets so far:
+No API key is needed to run the prototype with the mock backend. **AyurParam is gated**: whoever downloads it
+accepts BharatGen's access form on the model page with their own Hugging Face login and uses their own read token
+(`huggingface-cli login`); each person uses their own, nobody shares it. The only secrets so far:
 - **AuraDB** URI and password (once created) → each person's `.env`, and the Space's secrets.
 - **Hugging Face write token** → only on the machine that runs `deploy/push_space.sh`.
 - **Worker token** → printed by `hpc/worker.slurm` for each session.

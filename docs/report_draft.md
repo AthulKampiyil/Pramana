@@ -140,6 +140,6 @@ more herbs from the same sheet; Malayalam; a review workflow for Vaidyas.]]
 
 ## Credits and licence
 
-AyurParam (BharatGen, [[licence as on the model card]]); Vaidyaratnam Ayurveda Research Institute (validated data
+AyurParam (BharatGen, Apache-2.0, per the model card and its metadata); Vaidyaratnam Ayurveda Research Institute (validated data
 and the Guḍūcī compilation, with permission); SARIT; GRETIL; e-Nighantu and e-Samhita (NIIMH, CCRAS); NAMASTE
 (Ministry of Ayush); WHO International Standard Terminologies on Ayurveda. Code: MIT licence.

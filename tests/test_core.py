@@ -69,3 +69,14 @@ def test_cache_save_and_lookup(tmp_path):
 def test_demo_questions_file():
     qs = cache.demo_questions()
     assert len(qs) == 5 and all(q["question"] for q in qs)
+
+
+def test_ayurparam_prompt_format():
+    from pramana.llm import clean_reply, format_ayurparam
+    from pramana.prompts import answer_prompt, plain_prompt
+    ev = [Evidence(eid="E1", kind="fact", source_id="CS", source_name="Caraka", ref="Ci 1.3.30", translation="juice")]
+    p = format_ayurparam(answer_prompt("Which form?", ev), system="SYS")
+    assert p.startswith("<context> SYS\n") and p.endswith("<user> Which form? <assistant>") and "TASK:" not in p
+    assert "[E1] Caraka Ci 1.3.30 | English: juice" in p
+    assert format_ayurparam(plain_prompt("What is Guḍūcī?")) == "<user> What is Guḍūcī? <assistant>"
+    assert clean_reply("Svarasa [E1]. <user> next question") == "Svarasa [E1]."

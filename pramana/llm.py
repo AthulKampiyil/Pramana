@@ -66,6 +66,31 @@ class MockLLM(LLM):
         return " ".join(out) or "This is not found in the texts available to Pramāṇa."
 
 
+# ------------------------------------------------------------------------------------- prompt format
+# AyurParam's own tags (model card): generic "<user> … <assistant>"; context-based QA
+# "<context> … <user> … <assistant>". The `TASK:` line is only for the mock backend and logs.
+TAGS = ("<context>", "<user>", "<assistant>", "<system_prompt>", "<actual_response>", "</actual_response>")
+
+
+def format_ayurparam(prompt: str, system: str | None = None) -> str:
+    nl = "\n"
+    body = nl.join(line for line in prompt.splitlines() if not line.startswith("TASK:")).strip()
+    if "<context>" in body and "<assistant>" in body:
+        return body.replace("<context>", "<context> " + system + nl, 1) if system else body
+    sys_part = system + nl if system else ""
+    return f"<user> {sys_part}{body} <assistant>"
+
+
+def clean_reply(text: str) -> str:
+    """Cut the reply at the next turn tag and drop the answer-wrapper tags if the model emits them."""
+    for t in ("<user>", "<context>"):
+        if t in text:
+            text = text.split(t, 1)[0]
+    for t in TAGS:
+        text = text.replace(t, " ")
+    return " ".join(text.split())
+
+
 # ---------------------------------------------------------------------------------------------- local
 class LocalLLM(LLM):
     """AyurParam through Transformers. Loads once; uses the GPU when there is one."""
@@ -83,7 +108,8 @@ class LocalLLM(LLM):
         cuda = torch.cuda.is_available() and s.device != "cpu"
         self.device = "cuda" if cuda else "cpu"
         t0 = time.time()
-        self.tok = AutoTokenizer.from_pretrained(src, **kw)
+        # as in the model card: tokenizer without remote code, model with it
+        self.tok = AutoTokenizer.from_pretrained(src, **{k: v for k, v in kw.items() if k != "trust_remote_code"})
         mkw = dict(kw)
         if s.load_4bit and cuda:
             from transformers import BitsAndBytesConfig
@@ -99,21 +125,19 @@ class LocalLLM(LLM):
         self._torch = torch
 
     def _format(self, prompt: str, system: str | None) -> str:
-        # Use the chat template shipped with the model when there is one (E2: confirm against the model card's
-        # "Context-based QA" format and adjust prompts.py, not this function).
-        if getattr(self.tok, "chat_template", None):
-            msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
-            return self.tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
-        return (system + "\n\n" if system else "") + prompt
+        return format_ayurparam(prompt, system)
 
     def generate(self, prompt: str, max_new_tokens: int | None = None, system: str | None = None) -> str:
         text = self._format(prompt, system)
         inputs = self.tok(text, return_tensors="pt").to(self.model.device)
+        kw = dict(max_new_tokens=max_new_tokens or self.s.max_new_tokens, do_sample=False, repetition_penalty=1.1,
+                  eos_token_id=self.tok.eos_token_id, pad_token_id=self.tok.pad_token_id or self.tok.eos_token_id)
         with self._torch.no_grad():
-            out = self.model.generate(
-                **inputs, max_new_tokens=max_new_tokens or self.s.max_new_tokens, do_sample=False,
-                repetition_penalty=1.1, pad_token_id=self.tok.pad_token_id or self.tok.eos_token_id)
-        return self.tok.decode(out[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True).strip()
+            try:
+                out = self.model.generate(**inputs, **kw)
+            except (TypeError, AttributeError, RuntimeError):
+                out = self.model.generate(**inputs, **kw, use_cache=False)   # the card's example disables the cache
+        return clean_reply(self.tok.decode(out[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True))
 
     def info(self) -> dict:
         return {"backend": self.name, "model": self.s.model_path or self.s.model, "revision": self.s.model_revision,
