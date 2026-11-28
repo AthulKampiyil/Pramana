@@ -134,5 +134,33 @@ def cautions(herb: str, groups: list[str]) -> list[Warning]:
     return [w for _, w in sorted(out, key=lambda x: x[0])]
 
 
+GAP_TEXT = {
+    "vehicle": ("Vehicle (anupāna)", "The evidence found gives no vehicle (anupāna) for this.",
+                "अनुपान", "मिले हुए प्रमाणों में इसके लिए कोई अनुपान नहीं दिया गया है।"),
+    "season": ("Season (ṛtu)", "The evidence found gives no seasonal rule for this.",
+               "ऋतु", "मिले हुए प्रमाणों में इसके लिए ऋतु का कोई नियम नहीं दिया गया है।"),
+}
+SEASON_WORDS = ("ṛtu", "varṣā", "hemanta", "śiśira", "vasanta", "grīṣma", "śarad", "season")
+
+
+def gaps(concepts: list[str], evidence, language: str = "en") -> list[Warning]:
+    """Guardrail 4: a question about the vehicle or the season gets the cited rule, or a clear
+    "the texts give none" when no evidence item states one."""
+    out = []
+    for c in ("vehicle", "season"):
+        if c not in concepts:
+            continue
+        if c == "vehicle":
+            found = any("vehicle (anupāna):" in f for e in evidence for f in e.facts)
+        else:
+            found = any(any(w in (e.translation + " " + " ".join(e.facts)).lower() for w in SEASON_WORDS)
+                        for e in evidence)
+        if not found:
+            t_en, x_en, t_hi, x_hi = GAP_TEXT[c]
+            out.append(Warning(kind="gap", title=t_hi if language == "hi" else t_en,
+                               text=x_hi if language == "hi" else x_en, group=c))
+    return out
+
+
 def disclaimer(language: str = "en") -> str:
     return DISCLAIMER_HI + " / " + DISCLAIMER if language == "hi" else DISCLAIMER

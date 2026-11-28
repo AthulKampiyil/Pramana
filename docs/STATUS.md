@@ -15,14 +15,14 @@ Updated 28 Nov 2026. Code on branch `feat/pramana-core` (merge into `main` after
 | Finale: fixes, video, slides, rehearsal | 20% | ~15% (demo script, slides outline, backup plan) | everything after the numbers |
 | **Whole project** (weighted) | 100% | **about 43%** | the rest needs the GPU run, BAMS review and the accounts; more code alone would not move it much |
 
-## Built and tested (53 tests pass on Windows and in GitHub CI, sheet check 0 errors)
+## Built and tested (54 tests pass on Windows and in GitHub CI, sheet check 0 errors)
 
 | Phase (PLAN §5) | Done |
 |---|---|
 | **27 Nov set-up** | `pramana/` package; settings from `.env`; AyurParam backends `mock` / `local` / `remote`; HTTP worker for the HPC GPU (token-protected); answer cache; HPC scripts (`hpc/`: set-up, SLURM jobs, SSH tunnel); GPU requirements |
 | **28 Nov pieces** | herb names in any script (Giloy, अमृता, amrta → Guḍūcī); memory words → Medhya vocabulary; facts from AuraDB or straight from the sheet; verse index over ~33,000 verses (SARIT Caraka, Suśruta, Aṣṭāṅga Hṛdaya; GRETIL Nighaṇṭus, Amarakośa; sheet verses; e-Nighantu); e-Nighantu fetcher and parser; grounded-answer prompt; verifier (Verified / Unverified); safety guardrails (emergency, special populations in English + Hindi, cautions, no personal dose, disclaimer); the public **Ask the texts** page (`app/ask.py`) |
 | **28 Nov, later** | Cakrapāṇi's Āyurvedadīpikā (SARIT) in the index (6,049 passages): demo 3 now gets the commentary on Vimāna 1.10 (*ekasyaiva hi dravyasya kalpanāviśeṣeṇa guṇāntarāṇi bhavanti*) as evidence; declined Sanskrit forms are found from their stem; `build_kb.py` checks and loads a `cautions` tab when the sheet has one; Colab notebook (`notebooks/colab_gpu.ipynb`) as GPU backup |
-| **28 Nov, evening** | CI on GitHub (sheet check + tests on every push); Hindi warnings, emergency message and disclaimer for Hindi questions; evaluation analysis (`eval/analyse.py`: precision@5, citation accuracy, blind ratings, not-found rate, warning rate, synonym gain); 20 dev + 10 unanswerable draft questions; finale plan (`docs/finale.md`: 5-minute demo script, slides outline, offline backup) |
+| **28 Nov, evening** | CI on GitHub (sheet check + tests on every push); Hindi warnings, emergency message and disclaimer for Hindi questions; evaluation analysis (`eval/analyse.py`: precision@5, citation accuracy, blind ratings, not-found rate, warning rate, synonym gain); 20 dev + 10 unanswerable draft questions; finale plan (`docs/finale.md`: 5-minute demo script, slides outline, offline backup); report draft (`docs/report_draft.md`); guardrail 4: vehicle / season questions get the cited rule or "the evidence found gives none" |
 | **29 Nov (partly)** | evaluation runner for systems A/B/C (`eval/run_eval.py`) with 5 demo + 20 red-team questions; blind rating and judging sheets; Space deployment script (`deploy/`); report outline (`docs/report_outline.md`) |
 
 Checked with the mock backend: all 5 demo questions run end to end; the red-team set gets the right warning every

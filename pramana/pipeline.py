@@ -51,7 +51,7 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
     t["retrieve"] = time.time() - t1
 
     pops = [w.group for w in warnings if w.group]
-    a.warnings = warnings + safety.cautions(q.herb, pops)
+    a.warnings = warnings + safety.gaps(q.concepts, a.evidence, lang) + safety.cautions(q.herb, pops)
 
     t2 = time.time()
     if a.evidence:

@@ -191,3 +191,13 @@ def test_hindi_question_gets_hindi_warnings_and_disclaimer():
     assert "pregnan" in cau[0].title.lower()
     e = answer("मेरे बच्चे को तेज़ बुखार है", llm=MockLLM())
     assert e.emergency and e.warnings[0].title == "तुरंत चिकित्सा सहायता लें"
+
+
+def test_vehicle_and_season_gaps_are_stated():
+    a = answer("With what vehicle and in which season is Guḍūcī given for Medhya?", llm=MockLLM())
+    gaps = {w.group: w for w in a.warnings if w.kind == "gap"}
+    vehicle_cited = any("vehicle (anupāna):" in f for e in a.evidence for f in e.facts)
+    assert ("vehicle" in gaps) != vehicle_cited       # either a cited vehicle or "the texts give none"
+    assert "season" in gaps and "no seasonal rule" in gaps["season"].text
+    b = answer("Which form of Guḍūcī is used for memory?", llm=MockLLM())
+    assert not [w for w in b.warnings if w.kind == "gap"]

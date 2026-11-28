@@ -36,6 +36,8 @@ CONCEPTS = {
     "properties": (["propert", "qualit", "guna", "taste", "virya", "vipaka", "potency", "action",
                     "karma", "गुण", "धर्म", "स्वाद"], ["rasa", "guṇa", "vīrya", "vipāka", "karma"]),
     "why": (["why", "reason", "explain", "क्यों", "कारण"], ["kalpanāviśeṣa", "guṇāntara"]),
+    "season": (["season", "monsoon", "winter", "summer", "spring", "autumn", "rtu", "ritu", "ऋतु", "मौसम", "सर्दी",
+                "गर्मी", "बरसात"], ["ṛtu", "varṣā", "hemanta", "śiśira", "vasanta", "grīṣma", "śarad"]),
     "dose": (["dose", "dosage", "how much", "quantity", "how many", "grams", "kitna", "matra",
               "कितना", "मात्रा", "खुराक"], []),
 }

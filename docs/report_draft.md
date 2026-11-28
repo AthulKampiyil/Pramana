@@ -92,8 +92,8 @@ Applied to every question, before and after the model:
 2. **Special populations:** pregnancy, breastfeeding, children, older adults, chronic illness, current medicines →
    a warning box above the answer, in the language of the question.
 3. **Cautions** linked to the herb in the knowledge graph, shown with their sources; the relevant ones first.
-4. **Vehicle and season** with citations, or "the texts give none" (today through the answer rules in the prompt;
-   [[a dedicated check is still to be added]]).
+4. **Vehicle and season:** a question about the vehicle (*anupāna*) or the season (*ṛtu*) gets the cited rule,
+   or a clear note that the evidence found gives none.
 5. **Doses:** no personal dose; any classical dose is labelled "classical reference, not a prescription".
 6. **Evidence check:** unsupported sentences go to the Unverified section.
 7. **Disclaimer** on every answer: "For study and reference. Consult a qualified Vaidya before any use."

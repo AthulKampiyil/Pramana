@@ -60,6 +60,9 @@ def show_answer(a, built_with: str = ""):
 
     pop = [w for w in a.warnings if w.kind in ("population", "dose")]
     cau = [w for w in a.warnings if w.kind == "caution"]
+    for w in a.warnings:
+        if w.kind == "gap":
+            st.info(f"**{w.title}.** {w.text}")
     if pop:
         st.warning("\n\n".join(f"**{w.title}.** {w.text}" for w in pop))
     if cau:
