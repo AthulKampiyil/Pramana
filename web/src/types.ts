@@ -1,0 +1,79 @@
+// Mirrors pramana/schema.py (Answer.to_dict) and pramana/api.py responses.
+
+export interface Evidence {
+  eid: string
+  kind: 'fact' | 'verse' | string
+  source_id: string
+  source_name: string
+  ref: string
+  text_iast: string
+  text_dev: string
+  translation: string
+  facts: string[]
+  terms: Record<string, string>
+  status: string
+  claim_ids: string[]
+  note: string
+  score: number
+}
+
+export interface Sentence {
+  text: string
+  citations: string[]
+  verified: boolean
+  reason: string
+  dose_label: boolean
+}
+
+export interface Warning {
+  kind: 'emergency' | 'population' | 'caution' | 'dose' | 'gap' | string
+  title: string
+  text: string
+  source: string
+  status: string
+  group: string
+}
+
+export interface Disagreement {
+  property_type: string
+  values: Record<string, string[]>
+  note: string
+}
+
+export interface Answer {
+  question: string
+  language: string
+  herb: string
+  emergency: boolean
+  warnings: Warning[]
+  verified: Sentence[]
+  unverified: Sentence[]
+  evidence: Evidence[]
+  disagreements: Disagreement[]
+  not_found: boolean
+  raw_answer: string
+  plain_answer: string
+  disclaimer: string
+  backend: string
+  verify_mode: string
+  timings: Record<string, number>
+  from_cache: boolean
+  built_with: string
+}
+
+export interface DemoQuestion {
+  id: string
+  question: string
+  plain?: boolean
+  cached: boolean
+}
+
+export interface Meta {
+  backend: string
+  verify: string
+  demo_questions: DemoQuestion[]
+  cache: { built_at?: string; status?: string; llm?: { backend?: string; device?: string } }
+  disclaimer: string
+  credits: string[]
+  slow_live: boolean
+}

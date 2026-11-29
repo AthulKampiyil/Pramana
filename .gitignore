@@ -24,3 +24,7 @@ eval/results/raw/
 # job logs (HPC)
 logs/
 
+
+# web app (React): dependencies and build output
+web/node_modules/
+web/dist/

@@ -1,0 +1,15 @@
+.git
+.venv
+venv
+**/__pycache__
+.pytest_cache
+.env
+private/
+data/sources/
+data/index/
+models/
+eval/results/raw/
+web/node_modules
+web/dist
+Submission.pdf
+logs/
