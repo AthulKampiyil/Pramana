@@ -156,10 +156,11 @@ def main(argv=None):
     write("answers.csv", answers)
     write("sentences.csv", sents)
     write("retrieval.csv", retr)
-    blind = [{"item": i, "qid": x["qid"], "question": x["question"], "answer": x["answer"], "rating": ""}
-             for i, x in enumerate(random.Random(a.seed).sample(answers, len(answers)), 1)]
-    write("blind_rating.csv", blind)
-    write("blind_key.csv", [{"item": b["item"], "system": answers_by(answers, b)} for b in blind])
+    order = random.Random(a.seed).sample(range(len(answers)), len(answers))
+    write("blind_rating.csv", [{"item": i, "qid": answers[j]["qid"], "question": answers[j]["question"],
+                                "answer": answers[j]["answer"], "rating": ""} for i, j in enumerate(order, 1)])
+    write("blind_key.csv", [{"item": i, "system": answers[j]["system"]} for i, j in enumerate(order, 1)])
+    write("synonym_gain.csv", synonym_gain(qs))
     write("summary.csv", [{"system": s, **v} for s, v in summary.items()])
     md = ["| system | " + " | ".join(next(iter(summary.values()))) + " |",
           "|---" * (1 + len(next(iter(summary.values())))) + "|"]
@@ -169,11 +170,23 @@ def main(argv=None):
     print(f"\nresults -> {run}")
 
 
-def answers_by(answers, b):
-    for x in answers:
-        if x["qid"] == b["qid"] and x["answer"] == b["answer"]:
-            return x["system"]
-    return ""
+def synonym_gain(qs: list[dict], k: int = 10) -> list[dict]:
+    """Verses retrieved with the herb's main name only vs with all its names (proposal: synonym gain).
+    The new refs are listed so the BAMS lead can judge whether they are relevant."""
+    from pramana.index import get_index
+    idx, rows = get_index(), []
+    for r in qs:
+        p = synonyms.parse(r["question"])
+        if p.herb_assumed:
+            continue
+        terms = p.terms or ["medhya", "rasāyana"]
+        main = {(d.source, d.ref) for d, _ in idx.search(terms, herb_names=p.herb_names[:1], k=k)}
+        full = {(d.source, d.ref) for d, _ in idx.search(terms, herb_names=p.herb_names, k=k)}
+        new = sorted(full - main)
+        rows.append({"qid": r["qid"], "question": r["question"], "hits_main_name": len(main),
+                     "hits_all_names": len(full), "new_with_synonyms": len(new),
+                     "new_refs": "; ".join(f"{s} {ref}" for s, ref in new), "new_relevant": ""})
+    return rows
 
 
 if __name__ == "__main__":

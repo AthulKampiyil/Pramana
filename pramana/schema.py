@@ -47,6 +47,7 @@ class Warning:
     text: str
     source: str = ""
     status: str = ""
+    group: str = ""  # population key in English (pregnancy, child …), whatever the display language
 
 
 @dataclass

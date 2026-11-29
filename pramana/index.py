@@ -10,6 +10,7 @@ verses, which is enough for the demo questions.
 from __future__ import annotations
 
 import argparse
+import bisect
 import math
 import pickle
 import sys
@@ -23,7 +24,7 @@ from .config import INDEX_DIR, SOURCES_DIR, get_settings
 from .textutil import dev_to_iast, fold, has_devanagari, nfc
 
 INDEX_FILE = INDEX_DIR / "verses.pkl"
-VERSION = 3
+VERSION = 4
 
 
 @dataclass
@@ -68,6 +69,11 @@ def _enighantu_docs() -> list[Doc]:
     return [Doc(v.source, v.ref, v.section, v.text, "enighantu") for v in load_verses()]
 
 
+def _commentary_docs() -> list[Doc]:
+    from .commentary import load_passages
+    return [Doc(p.source, p.ref, p.section, p.text, "commentary") for p in load_passages()]
+
+
 def _sheet_docs() -> list[Doc]:
     from .graph import CLAIM_TABS, SheetKB
     kb, seen, docs = SheetKB(), set(), []
@@ -87,7 +93,7 @@ def _sheet_docs() -> list[Doc]:
 
 
 def build(verbose: bool = True) -> "VerseIndex":
-    docs = _corpus_docs() + _enighantu_docs() + _sheet_docs()
+    docs = _corpus_docs() + _commentary_docs() + _enighantu_docs() + _sheet_docs()
     toks = [doc_tokens(d.text) for d in docs]
     INDEX_DIR.mkdir(parents=True, exist_ok=True)
     with open(INDEX_FILE, "wb") as f:
@@ -151,12 +157,30 @@ class VerseIndex:
                 out[key] = 1.0
         return list(out.items())
 
+    PREFIX_MIN, PREFIX_MAX = 7, 25
+
+    def expand(self, qstems: list[str]) -> list[str]:
+        """Long query stems also match the words they begin (kalpanāviśeṣa -> kalpanāviśeṣeṇa)."""
+        if not hasattr(self, "_vocab"):
+            self._vocab = sorted(self.idf)
+        out = list(qstems)
+        for q in qstems:
+            if len(q) >= self.PREFIX_MIN:
+                i = bisect.bisect_left(self._vocab, q)
+                n = 0
+                while i < len(self._vocab) and self._vocab[i].startswith(q) and n < self.PREFIX_MAX:
+                    out.append(self._vocab[i])
+                    i, n = i + 1, n + 1
+        return list(dict.fromkeys(out))
+
     def search(self, terms: list[str], herb_names: list[str] | None = None, k: int = 10,
-               require_herb: bool = True) -> list[tuple[Doc, float]]:
-        qstems = list(dict.fromkeys(stem(t) for t in terms if t))
+               require_herb: bool = True, origins: set[str] | None = None) -> list[tuple[Doc, float]]:
+        qstems = self.expand(list(dict.fromkeys(stem(t) for t in terms if t)))
         names = self.name_keys(herb_names or [], tuple(terms))
         scored = []
         for i in range(len(self.docs)):
+            if origins and self.docs[i].origin not in origins:
+                continue
             herb = sum(w for key, w in names if key in self.folded[i])
             if names and require_herb and not herb:
                 continue

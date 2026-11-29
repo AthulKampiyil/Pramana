@@ -17,7 +17,7 @@ python -m pipeline.paryaya.sources
 echo "== verse index"
 python -m pramana.index build
 
-echo "== AyurParam weights -> models/AyurParam"
+echo "== AyurParam weights -> models/AyurParam (gated: accept access on the model page and run 'huggingface-cli login' first)"
 python - <<'EOF'
 import os
 from huggingface_hub import snapshot_download

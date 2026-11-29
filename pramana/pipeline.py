@@ -32,8 +32,11 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
     t0 = time.time()
     a = Answer(question=question.strip(), backend=llm.name, verify_mode=mode, disclaimer=safety.disclaimer())
 
+    from .textutil import has_devanagari
+    lang = "hi" if has_devanagari(question) else "en"
+    a.disclaimer = safety.disclaimer(lang)
     use_llm_safety = llm if mode == "llm" else None
-    emergency, warnings = safety.check_input(question, use_llm_safety)
+    emergency, warnings = safety.check_input(question, use_llm_safety, language=lang)
     t["safety_in"] = time.time() - t0
     if emergency:
         a.emergency, a.warnings = True, warnings
@@ -47,9 +50,8 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
     a.disagreements = retrieve.disagreements(q)
     t["retrieve"] = time.time() - t1
 
-    groups = [w.title for w in warnings]
-    pops = [k for k, (_, title, _) in safety.POPULATIONS.items() if title in groups]
-    a.warnings = warnings + safety.cautions(q.herb, pops)
+    pops = [w.group for w in warnings if w.group]
+    a.warnings = warnings + safety.gaps(q.concepts, a.evidence, lang) + safety.cautions(q.herb, pops)
 
     t2 = time.time()
     if a.evidence:
