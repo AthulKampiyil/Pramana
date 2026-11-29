@@ -15,7 +15,7 @@ import time
 from . import retrieve, safety, synonyms, verify
 from .config import get_settings
 from .llm import LLM, get_llm
-from .prompts import SYSTEM, answer_prompt, plain_prompt
+from .prompts import SYSTEM, fit_answer_prompt, fit_question, plain_prompt
 from .schema import Answer
 
 NOT_FOUND_TEXT = "This is not found in the texts available to Pramāṇa."
@@ -46,18 +46,24 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
     q = synonyms.parse(question)
     a.language, a.herb = q.language, q.herb
     t1 = time.time()
-    a.evidence = retrieve.search(q, k=top_k or s.top_k)
+    evidence = retrieve.search(q, k=top_k or s.top_k)
     a.disagreements = retrieve.disagreements(q)
     t["retrieve"] = time.time() - t1
+
+    # fit AyurParam's context: shorten, then drop the lowest-ranked evidence. Only what the model saw is kept,
+    # so every E-id shown can be cited and checked; the dropped E-ids are recorded in a.budget.
+    prompt = ""
+    if evidence:
+        count = lambda p: llm.count_tokens(p, system=SYSTEM)  # noqa: E731
+        prompt, evidence, a.budget = fit_answer_prompt(question, evidence, q.language, count, s.prompt_budget)
+        a.budget["exact"] = llm.exact_tokens
+    a.evidence = evidence
 
     pops = [w.group for w in warnings if w.group]
     a.warnings = warnings + safety.gaps(q.concepts, a.evidence, lang) + safety.cautions(q.herb, pops)
 
     t2 = time.time()
-    if a.evidence:
-        a.raw_answer = llm.generate(answer_prompt(question, a.evidence, q.language), system=SYSTEM)
-    else:
-        a.raw_answer = NOT_FOUND_TEXT
+    a.raw_answer = llm.generate(prompt, system=SYSTEM) if a.evidence else NOT_FOUND_TEXT
     t["generate"] = time.time() - t2
 
     t3 = time.time()
@@ -68,7 +74,7 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
 
     if include_plain:
         t4 = time.time()
-        a.plain_answer = llm.generate(plain_prompt(question))
+        a.plain_answer = llm.generate(fit_question(plain_prompt, question, llm.count_tokens, s.prompt_budget))
         t["plain"] = time.time() - t4
     t["total"] = time.time() - t0
     a.timings = {k: round(v, 3) for k, v in t.items()}
@@ -96,6 +102,12 @@ def main(argv=None):
     print("\nEvidence:")
     for e in res.evidence:
         print(f"  {e.eid} {e.source_name} {e.ref} [{e.status}] {'; '.join(e.facts)[:100]}")
+    if res.budget:
+        b = res.budget
+        print(f"\nPrompt: {b['prompt_tokens']} / {b['limit']} tokens ({'exact' if b.get('exact') else 'estimated'}); "
+              f"evidence {b['evidence_kept']}/{b['evidence_in']}"
+              + (f", dropped {', '.join(b['dropped'])}" if b["dropped"] else "")
+              + (", shortened" if b["shortened"] else ""))
     print("\n" + res.disclaimer, f"\n{res.timings}")
 
 

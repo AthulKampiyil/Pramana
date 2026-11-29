@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from .prompts import support_prompt
+from .prompts import fit_support_prompt
 from .schema import Evidence, Sentence
 from .textutil import fold, folded_content, split_sentences
 
@@ -50,6 +50,13 @@ def overlap(sentence: str, evs: list[Evidence]) -> float:
     return hit / len(s)
 
 
+def llm_budget(llm, max_new: int) -> int:
+    """Prompt tokens allowed for a short reply of max_new tokens (verifier, safety classifier)."""
+    from .config import get_settings
+    s = get_settings()
+    return min(s.max_prompt_tokens, s.context_tokens - max_new - 32)
+
+
 def check(answer_text: str, evidence: list[Evidence], mode: str = "overlap", llm=None) -> tuple[list[Sentence], list[Sentence]]:
     by_id = {e.eid: e for e in evidence}
     verified, unverified = [], []
@@ -72,7 +79,9 @@ def check(answer_text: str, evidence: list[Evidence], mode: str = "overlap", llm
             ok = score >= SUPPORT_MIN
             sent.reason = f"word overlap {score:.0%}"
             if ok and mode == "llm" and llm is not None:
-                reply = llm.generate(support_prompt(text, cited), max_new_tokens=5).strip().upper()
+                limit = llm_budget(llm, 5)
+                prompt = fit_support_prompt(text, cited, llm.count_tokens, limit)
+                reply = llm.generate(prompt, max_new_tokens=5).strip().upper()
                 ok = reply.startswith("YES")
                 sent.reason += f"; AyurParam check: {'yes' if ok else 'no'}"
             sent.verified = ok

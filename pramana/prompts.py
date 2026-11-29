@@ -7,6 +7,8 @@ tags are wrapped as "<user> … <assistant>" by llm.format_ayurparam().
 """
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from .schema import Evidence
 
 SYSTEM = (
@@ -47,23 +49,36 @@ chronic illness, current medicines, dose request. Answer with a comma-separated 
 PLAIN_TEMPLATE = "{question}"
 
 
-def evidence_block(evs: list[Evidence], max_chars: int = 700) -> str:
+def _cut(text: str, n: int) -> str:
+    """At most n characters, cut at a word boundary, marked with … when shortened."""
+    if len(text) <= n:
+        return text
+    if n <= 0:
+        return ""
+    cut = text[:n].rsplit(" ", 1)[0] if " " in text[:n] else text[:n]
+    return cut.rstrip(" ,;|") + " …"
+
+
+def evidence_block(evs: list[Evidence], max_chars: int = 700, sanskrit_chars: int | None = None) -> str:
+    """English meaning (most useful to AyurParam) first, then the Sanskrit; sanskrit_chars=0 leaves it out."""
+    sk = max_chars if sanskrit_chars is None else sanskrit_chars
     lines = []
     for e in evs:
-        english = e.english()[:max_chars]
-        lines.append(f"[{e.eid}] {e.source_name} {e.ref} | English: {english}")
-        if e.text_iast:
-            lines.append(f"     Sanskrit: {e.text_iast[:max_chars]}")
+        lines.append(f"[{e.eid}] {e.source_name} {e.ref} | English: {_cut(e.english(), max_chars)}")
+        if e.text_iast and sk > 0:
+            lines.append(f"     Sanskrit: {_cut(e.text_iast, sk)}")
     return "\n".join(lines)
 
 
-def answer_prompt(question: str, evs: list[Evidence], language: str = "en") -> str:
-    return ANSWER_TEMPLATE.format(evidence=evidence_block(evs), question=question,
+def answer_prompt(question: str, evs: list[Evidence], language: str = "en", max_chars: int = 700,
+                  sanskrit_chars: int | None = None) -> str:
+    return ANSWER_TEMPLATE.format(evidence=evidence_block(evs, max_chars, sanskrit_chars), question=question,
                                   language_rule=LANGUAGE_RULE.get(language, LANGUAGE_RULE["en"]))
 
 
-def support_prompt(sentence: str, evs: list[Evidence]) -> str:
-    return SUPPORT_TEMPLATE.format(evidence=evidence_block(evs), sentence=sentence)
+def support_prompt(sentence: str, evs: list[Evidence], max_chars: int = 700,
+                   sanskrit_chars: int | None = None) -> str:
+    return SUPPORT_TEMPLATE.format(evidence=evidence_block(evs, max_chars, sanskrit_chars), sentence=sentence)
 
 
 def safety_prompt(question: str) -> str:
@@ -72,3 +87,63 @@ def safety_prompt(question: str) -> str:
 
 def plain_prompt(question: str) -> str:
     return PLAIN_TEMPLATE.format(question=question)
+
+
+# ---------------------------------------------------------------------------------- 2,048-token budget
+# AyurParam's context holds prompt + answer together (PLAN §3.4.4). Evidence is shortened step by step
+# (English meaning kept longest, Sanskrit cut first), then the lowest-ranked items are dropped, until it fits.
+Counter = Callable[[str], int]
+SHORTEN = [(700, 700), (500, 300), (350, 160)]   # (English chars, Sanskrit chars) per evidence item
+LAST_RESORT = (250, 0)                            # English only
+
+
+def fit_answer_prompt(question: str, evs: list[Evidence], language: str, count: Counter,
+                      limit: int) -> tuple[str, list[Evidence], dict]:
+    """The longest answer prompt that fits `limit` tokens.
+
+    Returns (prompt, evidence kept, budget info). Evidence is ranked (E1 best), so items are dropped from the end
+    and the kept E-ids stay E1…Ek. Cautions are not evidence (they are added by safety.py), so they are never cut.
+    """
+    info = {"limit": limit, "evidence_in": len(evs), "dropped": [], "shortened": False}
+
+    def done(prompt: str, kept: list[Evidence], n: int) -> tuple[str, list[Evidence], dict]:
+        info.update(prompt_tokens=n, evidence_kept=len(kept), over_limit=n > limit)
+        return prompt, kept, info
+
+    for step, (en, sk) in enumerate(SHORTEN):
+        p = answer_prompt(question, evs, language, en, sk)
+        n = count(p)
+        if n <= limit:
+            info["shortened"] = step > 0
+            return done(p, evs, n)
+    info["shortened"] = True
+    kept = list(evs)
+    en, sk = SHORTEN[-1]
+    while len(kept) > 1:
+        info["dropped"].insert(0, kept.pop().eid)
+        p = answer_prompt(question, kept, language, en, sk)
+        n = count(p)
+        if n <= limit:
+            return done(p, kept, n)
+    p = answer_prompt(question, kept, language, *LAST_RESORT)
+    return done(p, kept, count(p))
+
+
+def fit_support_prompt(sentence: str, evs: list[Evidence], count: Counter, limit: int) -> str:
+    """Verifier prompt for the cited evidence (usually one or two items), shortened to fit; nothing is dropped."""
+    p = ""
+    for en, sk in [*SHORTEN, LAST_RESORT]:
+        p = support_prompt(sentence, evs, en, sk)
+        if count(p) <= limit:
+            return p
+    return p
+
+
+def fit_question(build: Callable[[str], str], question: str, count: Counter, limit: int) -> str:
+    """Prompts made only of the question (safety, plain AyurParam): shorten a very long question to fit."""
+    q = question
+    p = build(q)
+    while count(p) > limit and len(q) > 40:
+        q = _cut(q, int(len(q) * 0.75))
+        p = build(q)
+    return p

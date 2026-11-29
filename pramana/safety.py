@@ -13,7 +13,7 @@ import re
 
 from .config import DISCLAIMER
 from .graph import get_kb
-from .prompts import safety_prompt
+from .prompts import fit_question, safety_prompt
 from .schema import Warning
 from .textutil import fold
 
@@ -96,7 +96,9 @@ def is_emergency(question: str) -> bool:
 def populations(question: str, llm=None) -> list[str]:
     found = [k for k, (pats, _, _) in POPULATIONS.items() if _any(pats, question)]
     if llm is not None and getattr(llm, "name", "mock") != "mock":
-        reply = fold(llm.generate(safety_prompt(question), max_new_tokens=30))
+        from .verify import llm_budget
+        prompt = fit_question(safety_prompt, question, llm.count_tokens, llm_budget(llm, 30))
+        reply = fold(llm.generate(prompt, max_new_tokens=30))
         for k in POPULATIONS:
             if fold(k) in reply and k not in found:
                 found.append(k)

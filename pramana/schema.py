@@ -76,6 +76,9 @@ class Answer:
     verify_mode: str = ""
     timings: dict[str, float] = field(default_factory=dict)
     from_cache: bool = False
+    # 2,048-token budget (PLAN §3.4.4): prompt_tokens, limit, evidence_in / evidence_kept, dropped E-ids,
+    # shortened (evidence text cut), exact (AyurParam's tokenizer, not an estimate), over_limit
+    budget: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return asdict(self)
