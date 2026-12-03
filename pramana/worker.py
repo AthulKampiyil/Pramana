@@ -4,6 +4,7 @@
     # on your laptop / the app:  PRAMANA_LLM=remote  PRAMANA_REMOTE_URL=http://127.0.0.1:8765
 
 Endpoints:  GET /health -> model info     POST /generate {prompt, system?, max_new_tokens?} -> {text, seconds}
+            POST /count {prompt, system?} -> {tokens}   (AyurParam's tokenizer, for the 2,048-token budget)
 Set PRAMANA_REMOTE_TOKEN on both sides to require "Authorization: Bearer <token>".
 It listens on 127.0.0.1 by default: reach it through an SSH tunnel (hpc/README.md), never expose it openly.
 """
@@ -44,7 +45,7 @@ def make_server(llm: LLM, host: str, port: int, token: str = "") -> ThreadingHTT
             self._send(200, {"ok": True, **llm.info()})
 
         def do_POST(self):  # noqa: N802
-            if self.path != "/generate":
+            if self.path not in ("/generate", "/count"):
                 return self._send(404, {"error": "not found"})
             if not self._authorised():
                 return self._send(401, {"error": "unauthorised"})
@@ -55,6 +56,8 @@ def make_server(llm: LLM, host: str, port: int, token: str = "") -> ThreadingHTT
                 max_new = min(int(req.get("max_new_tokens") or 400), 1024)
             except (ValueError, KeyError) as e:
                 return self._send(400, {"error": f"bad request: {e}"})
+            if self.path == "/count":   # tokenizer only: does not wait for a running generation
+                return self._send(200, {"tokens": llm.count_tokens(prompt, system=req.get("system"))})
             t0 = time.time()
             with lock:
                 text = llm.generate(prompt, max_new_tokens=max_new, system=req.get("system"))

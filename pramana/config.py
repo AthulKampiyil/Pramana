@@ -46,6 +46,8 @@ class Settings:
     load_4bit: bool = False
     device: str = "auto"                 # auto | cpu | cuda
     max_new_tokens: int = 400
+    context_tokens: int = 2048           # AyurParam's context: prompt + answer together (model card)
+    max_prompt_tokens: int = 1600        # prompt budget; evidence is shortened / dropped to fit (PLAN §3.4.4)
     remote_url: str = ""
     remote_token: str = ""
     worker_host: str = "127.0.0.1"
@@ -58,6 +60,11 @@ class Settings:
     neo4j_password: str = ""
     neo4j_database: str = "neo4j"
     extra: dict = field(default_factory=dict)
+
+    @property
+    def prompt_budget(self) -> int:
+        """Prompt tokens allowed: the setting, but never more than the context minus the answer (and a margin)."""
+        return max(64, min(self.max_prompt_tokens, self.context_tokens - self.max_new_tokens - 32))
 
     @property
     def use_graph(self) -> bool:
@@ -75,6 +82,8 @@ def get_settings(**overrides) -> Settings:
         load_4bit=e("PRAMANA_LOAD_4BIT", "0").lower() in ("1", "true", "yes"),
         device=e("PRAMANA_DEVICE", "auto").lower(),
         max_new_tokens=_int("PRAMANA_MAX_NEW_TOKENS", 400),
+        context_tokens=_int("PRAMANA_CONTEXT_TOKENS", 2048),
+        max_prompt_tokens=_int("PRAMANA_MAX_PROMPT_TOKENS", 1600),
         remote_url=e("PRAMANA_REMOTE_URL", "").rstrip("/"),
         remote_token=e("PRAMANA_REMOTE_TOKEN", ""),
         worker_host=e("PRAMANA_WORKER_HOST", "127.0.0.1"),

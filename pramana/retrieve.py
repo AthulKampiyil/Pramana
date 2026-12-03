@@ -78,9 +78,18 @@ def _verse_hits(q: Query, k: int) -> list[Evidence]:
     idx = get_index()
     terms = q.terms or ["medhya", "rasāyana"]
     hits = idx.search(terms, herb_names=q.herb_names, k=k)
+    if "why" in q.concepts:
+        # the reasoning ("a preparation changes the drug's properties") is general: it need not name the herb
+        from .synonyms import CONCEPTS
+        why = CONCEPTS["why"][1] + ["svarasa", "cūrṇa"]
+        seen = {(d.source, d.ref) for d, _ in hits}
+        extra = [h for h in idx.search(why, require_herb=False, origins={"commentary"}, k=4)
+                 if (h[0].source, h[0].ref) not in seen]
+        hits = [(d, sc + 20.0) for d, sc in extra[:2]] + hits   # keep them in the evidence
     names = get_kb().sources()
     return [Evidence(eid="", kind="verse", source_id=d.source, source_name=names.get(d.source, d.source),
-                     ref=d.ref, text_iast=d.text, status="text", note=f"from the {d.origin} text index",
+                     ref=d.ref, text_iast=d.text, status="text",
+                     note="commentary (Āyurvedadīpikā)" if d.origin == "commentary" else f"from the {d.origin} text index",
                      score=round(s / 4, 3)) for d, s in hits]
 
 
@@ -124,7 +133,7 @@ def search(q: Query, k: int = 8) -> list[Evidence]:
     _rerank_embed(q, facts + verses)
     facts.sort(key=lambda e: (-e.score, STATUS_RANK.get(e.status, 6)))
     verses.sort(key=lambda e: -e.score)
-    n_verse = min(len(verses), max(2, k // 3))          # always leave room for verses from the texts
+    n_verse = min(len(verses), max(2, k // 3) + (1 if "why" in q.concepts else 0))   # room for verses
     evs = facts[:k - n_verse] + verses[:k - min(len(facts), k - n_verse)]
     for e in evs:
         e.terms = termdb.meanings(_terms_in(e))

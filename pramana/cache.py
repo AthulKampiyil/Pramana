@@ -62,11 +62,20 @@ def build(out: Path = CACHE_FILE, plain: bool = True) -> list[Answer]:
     for item in demo_questions():
         print(f"[{item['id']}] {item['question']}", flush=True)
         a = answer(item["question"], llm=llm, include_plain=plain and item.get("plain", False))
+        b = a.budget
         print(f"   {len(a.verified)} verified, {len(a.unverified)} unverified, {len(a.evidence)} evidence, "
               f"{a.timings.get('total', 0):.1f}s", flush=True)
+        if b:
+            print(f"   prompt {b['prompt_tokens']}/{b['limit']} tokens ({'exact' if b.get('exact') else 'estimated'})"
+                  + (f", dropped {', '.join(b['dropped'])}" if b["dropped"] else "")
+                  + (", shortened" if b["shortened"] else "")
+                  + (" — OVER LIMIT" if b.get("over_limit") else ""), flush=True)
         answers.append(a)
+    tokens = [a.budget["prompt_tokens"] for a in answers if a.budget]
     meta = {"built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "llm": llm.info(),
-            "seconds": round(time.time() - t0, 1), "status": "draft – BAMS review pending"}
+            "seconds": round(time.time() - t0, 1), "status": "draft – BAMS review pending",
+            "max_prompt_tokens": max(tokens, default=0),
+            "prompt_tokens_exact": all(a.budget.get("exact") for a in answers if a.budget)}
     save(answers, meta, out)
     print(f"saved {len(answers)} answers -> {out}")
     return answers

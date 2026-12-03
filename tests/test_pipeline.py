@@ -160,3 +160,44 @@ def test_answer_round_trips_through_json():
     a = answer("Which form of Guḍūcī is used for memory?", llm=MockLLM())
     b = Answer.from_dict(json.loads(json.dumps(a.to_dict(), ensure_ascii=False)))
     assert b.verified[0].text == a.verified[0].text and b.evidence[0].eid == "E1"
+
+
+# ---------------------------------------------------------------------------------------------- commentary
+def test_prefix_expansion_finds_declined_forms():
+    texts = ["ekasyaiva hi dravyasya kalpanāviśeṣeṇa guṇāntarāṇi bhavanti", "anyat kiṃcit"]
+    idx = VerseIndex([Doc("X", str(i), "", t, "test") for i, t in enumerate(texts)], [doc_tokens(t) for t in texts])
+    hits = idx.search(["kalpanāviśeṣa"], require_herb=False)
+    assert hits and hits[0][0].ref == "0"
+
+
+def test_commentary_parse_and_demo3_reasoning():
+    from pramana.commentary import FILE, load_passages
+    if not FILE.exists():
+        pytest.skip("Cakrapāṇi commentary not downloaded (python -m pipeline.paryaya.sources)")
+    ps = load_passages()
+    hit = [p for p in ps if "kalpanāviśeṣeṇa guṇāntarāṇi" in p.text]
+    assert hit and hit[0].ref.startswith("Vi 1.10") and hit[0].source == "CS-AD"
+    a = answer("Why is Guḍūcī given as juice and not powder for Medhya?", llm=MockLLM())
+    assert any(e.source_id == "CS-AD" for e in a.evidence)
+
+
+def test_hindi_question_gets_hindi_warnings_and_disclaimer():
+    a = answer("मैं गर्भवती हूँ। क्या मैं गिलोय ले सकती हूँ?", llm=MockLLM())
+    pop = [w for w in a.warnings if w.kind == "population"]
+    assert pop and pop[0].title == "गर्भावस्था" and pop[0].group == "pregnancy"
+    assert a.disclaimer.startswith("केवल अध्ययन") and "Consult a qualified Vaidya" in a.disclaimer
+    # the relevant caution still comes first, matched by the English group key
+    cau = [w for w in a.warnings if w.kind == "caution"]
+    assert "pregnan" in cau[0].title.lower()
+    e = answer("मेरे बच्चे को तेज़ बुखार है", llm=MockLLM())
+    assert e.emergency and e.warnings[0].title == "तुरंत चिकित्सा सहायता लें"
+
+
+def test_vehicle_and_season_gaps_are_stated():
+    a = answer("With what vehicle and in which season is Guḍūcī given for Medhya?", llm=MockLLM())
+    gaps = {w.group: w for w in a.warnings if w.kind == "gap"}
+    vehicle_cited = any("vehicle (anupāna):" in f for e in a.evidence for f in e.facts)
+    assert ("vehicle" in gaps) != vehicle_cited       # either a cited vehicle or "the texts give none"
+    assert "season" in gaps and "no seasonal rule" in gaps["season"].text
+    b = answer("Which form of Guḍūcī is used for memory?", llm=MockLLM())
+    assert not [w for w in b.warnings if w.kind == "gap"]

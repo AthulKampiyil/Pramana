@@ -22,7 +22,9 @@ python pipeline/build_kb.py --check        # validate the data sheet (no databas
 python -m pramana.enighantu fetch          # optional: e-Nighantu chapters (kept local, never committed)
 python -m pramana.index build              # verse index -> data/index/
 python -m pramana.pipeline "Which form of Guḍūcī is used for memory?"   # one answer in the terminal
-streamlit run app/ask.py                   # the public "Ask the texts" page
+uvicorn pramana.api:app --port 8000        # web app API (+ the built frontend at http://localhost:8000)
+(cd web && npm ci && npm run build)        # build the React frontend once (Node 22+); `npm run dev` for live reload
+streamlit run app/ask.py                   # the older Streamlit version of the page (fallback)
 streamlit run app/app.py                   # knowledge-graph viewer (team)
 ```
 
@@ -51,6 +53,8 @@ question → safety.check_input → synonyms.parse → retrieve.search (sheet/gr
 | `pramana/safety.py` | emergencies, special populations, cautions, dose requests, disclaimer |
 | `pramana/pipeline.py` | `answer(question) -> Answer` |
 | `pramana/cache.py` | precomputed demo answers (built on the HPC GPU) |
+| `pramana/api.py` | HTTP API for the web app; also serves the built frontend |
+| `web/` | the public web app (React + TypeScript, Vite): ask box, cited answer, evidence, disagreements |
 
 ## Not in git
 

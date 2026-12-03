@@ -14,6 +14,12 @@ the scripts still work: run them by hand on the GPU node.
 
 ## 1. Set-up (login node, once)
 
+AyurParam is **gated**: before the first download, the person running it opens
+https://huggingface.co/bharatgenai/AyurParam while logged in, fills in BharatGen's access form (access is
+granted straight away; BharatGen receives your Hugging Face username and email) and creates a **read** token
+(huggingface.co → Settings → Access Tokens). Then, on the HPC: `huggingface-cli login` and paste the token there.
+Never put the token in the repo, `.env` files you share, or chat.
+
 ```bash
 git clone https://github.com/AthulKampiyil/Pramana.git && cd Pramana
 bash hpc/setup.sh            # venv, requirements, texts, verse index, model weights into models/AyurParam

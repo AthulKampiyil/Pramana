@@ -11,12 +11,23 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import time
+import urllib.error
 import urllib.request
 from functools import lru_cache
 
 from .config import Settings, get_settings
+
+
+def estimate_tokens(text: str) -> int:
+    """Conservative token estimate when the real tokenizer is not loaded (mock backend, tests, old workers).
+
+    English runs at ~4 characters per token; Devanagari and IAST diacritics cost more. Taking the larger of
+    characters/3 and UTF-8 bytes/4 over-counts both, so a prompt that fits by this estimate fits for real.
+    """
+    return max(math.ceil(len(text) / 3), math.ceil(len(text.encode("utf-8")) / 4))
 
 
 class LLM:
@@ -24,6 +35,15 @@ class LLM:
 
     def generate(self, prompt: str, max_new_tokens: int | None = None, system: str | None = None) -> str:
         raise NotImplementedError
+
+    def count_tokens(self, prompt: str, system: str | None = None) -> int:
+        """Tokens the model will see for this prompt (with AyurParam's tags and the system text)."""
+        return estimate_tokens(format_ayurparam(prompt, system))
+
+    @property
+    def exact_tokens(self) -> bool:
+        """True when count_tokens uses AyurParam's own tokenizer, False when it estimates."""
+        return False
 
     def info(self) -> dict:
         return {"backend": self.name}
@@ -66,6 +86,31 @@ class MockLLM(LLM):
         return " ".join(out) or "This is not found in the texts available to Pramāṇa."
 
 
+# ------------------------------------------------------------------------------------- prompt format
+# AyurParam's own tags (model card): generic "<user> … <assistant>"; context-based QA
+# "<context> … <user> … <assistant>". The `TASK:` line is only for the mock backend and logs.
+TAGS = ("<context>", "<user>", "<assistant>", "<system_prompt>", "<actual_response>", "</actual_response>")
+
+
+def format_ayurparam(prompt: str, system: str | None = None) -> str:
+    nl = "\n"
+    body = nl.join(line for line in prompt.splitlines() if not line.startswith("TASK:")).strip()
+    if "<context>" in body and "<assistant>" in body:
+        return body.replace("<context>", "<context> " + system + nl, 1) if system else body
+    sys_part = system + nl if system else ""
+    return f"<user> {sys_part}{body} <assistant>"
+
+
+def clean_reply(text: str) -> str:
+    """Cut the reply at the next turn tag and drop the answer-wrapper tags if the model emits them."""
+    for t in ("<user>", "<context>"):
+        if t in text:
+            text = text.split(t, 1)[0]
+    for t in TAGS:
+        text = text.replace(t, " ")
+    return " ".join(text.split())
+
+
 # ---------------------------------------------------------------------------------------------- local
 class LocalLLM(LLM):
     """AyurParam through Transformers. Loads once; uses the GPU when there is one."""
@@ -83,7 +128,8 @@ class LocalLLM(LLM):
         cuda = torch.cuda.is_available() and s.device != "cpu"
         self.device = "cuda" if cuda else "cpu"
         t0 = time.time()
-        self.tok = AutoTokenizer.from_pretrained(src, **kw)
+        # as in the model card: tokenizer without remote code, model with it
+        self.tok = AutoTokenizer.from_pretrained(src, **{k: v for k, v in kw.items() if k != "trust_remote_code"})
         mkw = dict(kw)
         if s.load_4bit and cuda:
             from transformers import BitsAndBytesConfig
@@ -97,27 +143,56 @@ class LocalLLM(LLM):
         self.model.eval()
         self.load_seconds = round(time.time() - t0, 1)
         self._torch = torch
+        import threading
+        self._tok_lock = threading.Lock()   # fast tokenizers fail if two threads use one at once (worker /count)
 
     def _format(self, prompt: str, system: str | None) -> str:
-        # Use the chat template shipped with the model when there is one (E2: confirm against the model card's
-        # "Context-based QA" format and adjust prompts.py, not this function).
-        if getattr(self.tok, "chat_template", None):
-            msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": prompt}]
-            return self.tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
-        return (system + "\n\n" if system else "") + prompt
+        return format_ayurparam(prompt, system)
+
+    def count_tokens(self, prompt: str, system: str | None = None) -> int:
+        with self._tok_lock:
+            return len(self.tok(self._format(prompt, system))["input_ids"])
+
+    @property
+    def exact_tokens(self) -> bool:
+        return True
 
     def generate(self, prompt: str, max_new_tokens: int | None = None, system: str | None = None) -> str:
         text = self._format(prompt, system)
-        inputs = self.tok(text, return_tensors="pt").to(self.model.device)
+        with self._tok_lock:
+            inputs = self.tok(text, return_tensors="pt").to(self.model.device)
+        max_new = max_new_tokens or self.s.max_new_tokens
+        inputs, max_new = self._fit_context(inputs, max_new)
+        kw = dict(max_new_tokens=max_new, do_sample=False, repetition_penalty=1.1,
+                  eos_token_id=self.tok.eos_token_id, pad_token_id=self.tok.pad_token_id or self.tok.eos_token_id)
         with self._torch.no_grad():
-            out = self.model.generate(
-                **inputs, max_new_tokens=max_new_tokens or self.s.max_new_tokens, do_sample=False,
-                repetition_penalty=1.1, pad_token_id=self.tok.pad_token_id or self.tok.eos_token_id)
-        return self.tok.decode(out[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True).strip()
+            try:
+                out = self.model.generate(**inputs, **kw)
+            except (TypeError, AttributeError, RuntimeError):
+                out = self.model.generate(**inputs, **kw, use_cache=False)   # the card's example disables the cache
+        with self._tok_lock:
+            reply = self.tok.decode(out[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)
+        return clean_reply(reply)
+
+    def _fit_context(self, inputs, max_new: int, min_new: int = 32):
+        """Last guard: prompt + answer must fit AyurParam's context. Callers trim evidence first (prompts.py), so
+        this only fires for unexpected inputs. Shrinks the answer length, then keeps the END of the prompt (the
+        question and the <assistant> tag) if the prompt alone is still too long. Never fails silently: logs it."""
+        ctx = self.s.context_tokens
+        n = inputs["input_ids"].shape[1]
+        if n + max_new <= ctx:
+            return inputs, max_new
+        if ctx - n >= min_new:
+            print(f"[llm] prompt {n} tokens: answer limited to {ctx - n} new tokens (context {ctx})", flush=True)
+            return inputs, ctx - n
+        keep = ctx - min_new
+        print(f"[llm] WARNING prompt {n} tokens > context {ctx}: kept the last {keep} tokens", flush=True)
+        return {k: v[:, -keep:] for k, v in inputs.items()}, min_new
 
     def info(self) -> dict:
         return {"backend": self.name, "model": self.s.model_path or self.s.model, "revision": self.s.model_revision,
-                "device": self.device, "4bit": self.s.load_4bit, "load_seconds": self.load_seconds}
+                "device": self.device, "4bit": self.s.load_4bit, "load_seconds": self.load_seconds,
+                "context_tokens": self.s.context_tokens}
 
 
 # --------------------------------------------------------------------------------------------- remote
@@ -142,6 +217,25 @@ class RemoteLLM(LLM):
     def generate(self, prompt: str, max_new_tokens: int | None = None, system: str | None = None) -> str:
         return self._post("/generate", {"prompt": prompt, "system": system,
                                         "max_new_tokens": max_new_tokens or self.s.max_new_tokens})["text"]
+
+    _count_ok: bool | None = None   # None = not tried; False = worker has no /count (older version)
+
+    def count_tokens(self, prompt: str, system: str | None = None) -> int:
+        if self._count_ok is not False:
+            try:
+                n = int(self._post("/count", {"prompt": prompt, "system": system})["tokens"])
+                self._count_ok = True
+                return n
+            except urllib.error.HTTPError as e:
+                if e.code != 404:
+                    raise
+                self._count_ok = False
+                print("[llm] worker has no /count endpoint; estimating prompt tokens", flush=True)
+        return super().count_tokens(prompt, system)
+
+    @property
+    def exact_tokens(self) -> bool:
+        return bool(self._count_ok)
 
     def info(self) -> dict:
         try:

@@ -16,6 +16,7 @@ Licences / attribution (cite these in reports):
       - Carakasaṃhitā (complete root text)
       - Suśrutasaṃhitā (complete root text)
       - Aṣṭāṅgahṛdayasaṃhitā of Vāgbhaṭa (all six sthānas)
+      - Āyurvedadīpikā of Cakrapāṇidatta (commentary on Caraka)
   * WHO international standard terminologies on Ayurveda (2022), CC BY-NC-SA 3.0 IGO
   * NAMASTE portal (Ministry of Ayush): Standardised Ayurveda Terminology (SAT), terms of use not stated
 """
@@ -38,6 +39,8 @@ FILES = {
     "caraka_sarit.xml": (SARIT + "carakasamhita.xml", "CS", "Carakasaṃhitā (SARIT, complete)"),
     "susruta_sarit.xml": (SARIT + "susrutasamhita.xml", "SS", "Suśrutasaṃhitā (SARIT)"),
     "astangahrdaya_sarit.xml": (SARIT + "astangahrdayasamhita.xml", "AH", "Aṣṭāṅgahṛdaya (SARIT)"),
+    "cakrapani_sarit.xml": (SARIT + "cakrapanidatta-ayurvedadipika.xml", "CS-AD",
+                            "Āyurvedadīpikā of Cakrapāṇidatta on Caraka (SARIT)"),
     "who/who_ist_ayurveda.pdf": ("https://iris.who.int/server/api/core/bitstreams/bd4c0a7d-f7b2-420e-8c93-0ecb9009f718/content",
                                  "WHO-IST", "WHO international standard terminologies on Ayurveda"),
     "namaste/ayu_sat_table_combined.xlsx": ("https://namaste.ayush.gov.in/admin/assets/excel/namaste/ayu_sat_table_combined.xlsx",

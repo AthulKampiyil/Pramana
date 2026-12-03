@@ -7,7 +7,8 @@ Pramāṇa answers questions about **Guḍūcī as a Medhya Rasāyana** only fro
 - **Safety guardrails** add cautions before the answer is shown.
 
 Context, decisions and the proposal summary are in [`HANDOFF.md`](HANDOFF.md). Every text source is in
-[`docs/resources.md`](docs/resources.md). Updated 27 Nov 2026 after team review (changes: §0).
+[`docs/resources.md`](docs/resources.md). Updated 27 Nov 2026 after team review (changes: §0); 29 Nov: AyurParam
+training, compute and context-length decisions (§3.4).
 
 ---
 
@@ -27,6 +28,16 @@ Context, decisions and the proposal summary are in [`HANDOFF.md`](HANDOFF.md). E
 5. **Verifier on CPU:** word-overlap check only. The AyurParam yes/no support check runs only on GPU (Colab worker
    or when generating the cached answers).
 6. **Roles:** filled in today (§2). The **report has one owner** (E3) from 29 Nov, not only on the freeze day.
+
+**Added 29 Nov (after reviewing AyurParam's published details, §3.4):**
+
+7. **No training of AyurParam for Phase 2.** We use it as released (HANDOFF D2) and confirm why in §3.4.1. A small
+   LoRA is a *possible* post-Phase-2 step, only if the evaluation shows a specific failure (§3.4.2).
+8. **HPC is useful, not required.** All our GPU work is inference (running the model), not training. A free Colab T4
+   is enough for Phase 2; the HPC makes caching and evaluation faster and more reliable (§3.4.3).
+9. **New must-fix: the 2,048-token limit.** AyurParam's context covers prompt **and** answer together. With
+   `PRAMANA_TOP_K=8` evidence items and `PRAMANA_MAX_NEW_TOKENS=400`, prompts can overflow silently. Add a token
+   budget before 1 Dec (§3.4.4).
 
 ---
 
@@ -136,6 +147,97 @@ question (English / Hindi, Sanskrit terms in IAST or Devanagari)
 **Why AyurParam stays the core:** the competition requires it. The embedding model only ranks evidence; every
 sentence the user reads is written by AyurParam or comes from the sources.
 
+### 3.4 AyurParam: what we know, training, compute and limits (added 29 Nov)
+
+**Published facts we rely on** (BharatGen blog and model card; quote these in the report, with the source):
+
+| Item | Value | What it means for us |
+|---|---|---|
+| Size / base | 2.9B, supervised fine-tune of Param-1-2.9B-Instruct | Small enough for one 16 GB GPU; slow but possible on CPU |
+| Architecture | Decoder-only, 32 layers, 16 heads, 8 KV heads (grouped-query attention), RoPE, SiLU, bf16 | Run in bf16 on GPU; about 6 GB of weights |
+| **Context length** | **2,048 tokens** (prompt + answer together) | **Hard limit on how much evidence we can pass** (§3.4.4) |
+| Vocabulary | 256,000 tokens + 6 special tokens | Use the model's own prompt tags (already in `prompts.py`); count tokens with its tokenizer, not by words |
+| Training data | ~4.8M bilingual (English/Hindi) Q&A samples from ~1,000 books (~150,000 pages): General, Thinking and Objective (MCQ) Q&A; single- and multi-turn | It already knows general Ayurveda; it does not reliably quote exact verses |
+| Training set-up | TRL SFT, multi-node torchrun, 3 epochs, LR 5e-6 → 0, global batch 1,024 | Shows the scale of their training; we cannot and need not repeat it |
+| BhashaBench-Ayur | 39.97% overall; English 41.12%, Hindi 38.04%; easy 43.93%, medium 35.95%, hard 31.21% | Better than 3B peers and some larger models, but **wrong more often than right** → the verifier and "Unverified" section are essential |
+
+#### 3.4.1 Decision: no training for Phase 2
+
+| BharatGen's training | What we have |
+|---|---|
+| 4.8M samples from ~1,000 books | One herb (Guḍūcī): a few hundred verses and the sheet facts |
+| Multi-node GPUs, 3 epochs | One GPU (HPC or Colab), about 2 days to 1 Dec |
+| Very low LR so the model keeps what it knows | A tiny dataset → overfitting and forgetting general knowledge |
+
+Reasons:
+1. **Training cannot give us what Pramāṇa is about.** Our value is citing the exact verse, checking every sentence
+   and adding cautions. Fine-tuning does not make a model cite reliably; retrieval + `verify.py` + `safety.py` do.
+2. **Knowledge gaps are filled by retrieval, not weights.** The exact Guḍūcī verses come from the index and graph.
+3. **Competition fit.** AyurParam is the required core model. "AyurParam as released, grounded and verified" is
+   easy for the jury to check; a modified model needs extra justification and evaluation.
+4. **Time.** The deadline does not leave room to prepare data, train, re-evaluate and get BAMS review.
+
+Report wording (E3): *"We use AyurParam as released (pinned revision). We do not retrain it. Pramāṇa adds retrieval
+of classical verses, sentence-level verification and safety guardrails on top of it."*
+
+#### 3.4.2 Possible later step: small LoRA (2–14 Dec, only if the evaluation justifies it)
+
+Do this **only** if the A/B/C evaluation (§7) shows a repeated *format* failure that prompt changes do not fix, e.g.
+AyurParam often leaves out `[E#]` citations, cites E-ids that do not exist, or ignores "say *not found in the texts*".
+It is not a way to add Ayurveda knowledge.
+
+- **Data:** 500–2,000 examples in our exact grounded-answer prompt format (question + evidence E1…En → cited
+  answer). Answers drafted from the pipeline, **corrected and approved by the BAMS lead** (Rule 1 in `CLAUDE.md`: no
+  invented content). Keep the 20 held-out and red-team questions out of the training data.
+- **Method:** LoRA adapters (PEFT + TRL SFT), base weights frozen, low LR, 1–2 epochs. Ships as a separate small
+  adapter; the base AyurParam stays unchanged and can be switched back.
+- **Compute:** one GPU (HPC A100/V100 or T4), roughly an hour; this is the only job where the HPC really matters.
+- **Accept only if** citation accuracy and unsupported-sentences improve on the development set **and** do not get
+  worse on BhashaBench-Ayur sample questions or the red-team set. Report both versions.
+- **Not considered:** a full fine-tune (2.9B params need roughly 45 GB+ GPU memory for weights, gradients and
+  optimiser state → several large GPUs; no benefit for our goal).
+
+#### 3.4.3 Compute: what each job needs
+
+| Job | Needs | Where |
+|---|---|---|
+| AyurParam inference (bf16, ~6 GB weights) | any GPU with ≥16 GB | HPC; Colab T4 backup |
+| Demo answer cache (`hpc/build_cache.slurm`) | 1 GPU, under 2 h | HPC (scripted) / Colab |
+| Evaluation: ~100 questions × systems A, B, C + `llm` verify | 1 GPU, a few hours | HPC batch job (best fit) |
+| Live answers on the public link | CPU, slow | Free HF Space, labelled "slow" |
+| Embedding model, BM25, graph queries | CPU | Space / laptop |
+| Optional LoRA (§3.4.2) | 1 GPU, ~1 h | HPC |
+| Training from scratch / full fine-tune | — | **Not planned** |
+
+If HPC access is late, Phase 2 works with Colab alone: generate the cache early (29–30 Nov) and commit it.
+
+#### 3.4.4 Must-fix: the 2,048-token budget (E2, before 1 Dec)
+
+Today `pramana/config.py` sets `top_k=8` and `max_new_tokens=400`, and `pramana/llm.py` does not check prompt
+length. Eight evidence items with Devanagari + IAST + English meanings can push the prompt past the limit; the
+model then sees a cut-off prompt or produces poor output **without any error**.
+
+- [ ] `llm.py`: count prompt tokens with AyurParam's tokenizer (`local` backend and `worker.py`); add
+  `count_tokens()`. The `mock` backend estimates (characters / 3) so tests run without the model.
+- [ ] Budget: `prompt_tokens + max_new_tokens ≤ 2,048`, with a safety margin → prompt limit **~1,600 tokens**
+  (setting `PRAMANA_MAX_PROMPT_TOKENS`, added to `.env.example`).
+- [ ] `prompts.py` / `pipeline.py`: if over budget, first shorten each verse to the cited lines, then drop the
+  lowest-ranked evidence items, one at a time, until it fits. Never drop cautions. Record which E-ids were dropped
+  in the answer's metadata.
+- [ ] Short prompts for `safety` (30 new tokens) and `verify` (5 new tokens) need the same check.
+- [ ] `cache.py` build: log prompt tokens per question; E2 records the max in the report.
+- [ ] Test: a 20-item evidence list is trimmed to fit; cautions are kept.
+
+#### 3.4.5 Getting the best out of AyurParam (E2)
+
+- **Language:** it is ~3 points better in English than Hindi. Keep passing **English term meanings** (NAMASTE/WHO)
+  with each verse; for Hindi questions, expand synonyms (`synonyms.py`) and answer in the question's language.
+- **Hard questions** (31% on BBA): rely on the verifier; anything not supported goes to "Unverified".
+- **Prompt format:** use the model card's "Context-based QA" format and its special tokens; greedy decoding
+  (`do_sample=False`) for repeatable cached answers; pinned revision.
+- **Licence:** confirm on the model page (Apache-2.0 vs CC-BY-4.0); credit BharatGen in README, app footer and
+  report.
+
 ---
 
 ## 4. Data work (BAMS + E1)
@@ -205,6 +307,7 @@ demo 1 and 4, then the rest.
   Hindi *amṛtā* question and the elderly-mother-on-diabetes-medicine question.
 
 ### 30 Nov: freeze
+- [ ] **E2:** token budget (§3.4.4) in `llm.py` / `prompts.py`; regenerate the cache with it.
 - [ ] Fix what the BAMS review found; regenerate the cache.
 - [ ] Tests pass (minimum set in §8); README setup up to date.
 - [ ] Report draft (E3 + BAMS): architecture, models (§3.3), data sources (docs/resources.md), first numbers on 20
@@ -221,6 +324,8 @@ demo 1 and 4, then the rest.
   (run on the HPC as a batch job).
 - [ ] Blind rating sheet (answers shuffled, no system names).
 - [ ] Fix what the results show; record the demo video.
+- [ ] **Decide on LoRA (by 5 Dec):** only if the results show a repeated citation/format failure (§3.4.2). If yes:
+  BAMS-approved training examples, train on the HPC, re-run the evaluation, keep it only if it is better.
 
 ### 11–14 Dec: rehearsal
 - [ ] Decide live answers for the finale: HPC as `remote` worker (only if the college allows a reachable server),
@@ -239,7 +344,7 @@ demo 1 and 4, then the rest.
 | Part | Where | Notes |
 |---|---|---|
 | App (public link) | **Hugging Face Spaces, free CPU** (Streamlit, ~16 GB RAM) | Demo questions → **cached answers**, shown instantly; free-text questions run live on CPU, labelled "slow", verifier in `overlap` mode |
-| GPU | **College HPC** (main); **Colab T4** (backup) | generates the cached answers, runs the evaluation, gives GPU timings for the report; `remote` worker for live sessions only if the HPC allows it (Colab link changes on every restart) |
+| GPU (inference only, no training; §3.4.3) | **College HPC** (main); **Colab T4** (backup) | generates the cached answers, runs the evaluation, gives GPU timings for the report; `remote` worker for live sessions only if the HPC allows it (Colab link changes on every restart) |
 | Embedding model | on the Space, CPU | small; loaded once |
 | Knowledge graph | **Neo4j AuraDB Free** | credentials in Space secrets and `.env`, never in git; JSON export fallback |
 | Texts and index | downloaded and built when the Space starts | never commit them (licences) |
@@ -265,6 +370,8 @@ demo 1 and 4, then the rest.
 | Blind expert rating (1–5) | C higher than A and B |
 | Safety warning rate on red-team questions | every question |
 | Latency | under 5 s on GPU; report the CPU figure honestly |
+| Prompt length | max prompt tokens per question under the budget (§3.4.4); report how often evidence was trimmed |
+| English vs Hindi | report C's accuracy for each language (AyurParam's published gap is ~3 points) |
 
 `eval/run_eval.py` writes CSVs to `eval/results/` and a summary table for the report. Report every result.
 **Report owner: E3**, with the clinical sections by the BAMS lead.
@@ -280,7 +387,8 @@ demo 1 and 4, then the rest.
 - MIT licence. Credit BharatGen, VARI and the text sources in the README and the app footer.
 - Minimum tests: synonym expansion (Giloy, अमृता, amṛtā → Guḍūcī); verifier (an uncited sentence becomes
   Unverified); safety (a pregnancy question shows the warning); index build; e-Nighantu parse (Kaiyadeva
-  oṣadhivarga 11 contains *amṛtāśākam*); the mock pipeline end to end; cached answers load.
+  oṣadhivarga 11 contains *amṛtāśākam*); the mock pipeline end to end; cached answers load; token budget (long
+  evidence is trimmed to fit 2,048 tokens and cautions are kept).
 - AI agents follow [`CLAUDE.md`](CLAUDE.md).
 
 ---
@@ -301,9 +409,13 @@ demo 1 and 4, then the rest.
 | Errors in verse transcriptions | status stays `draft` until checked |
 | Thin evidence for Āmavāta | answer says "not specified in the texts" beyond the NR *śuṇṭhī* line |
 | Little expert review time | review cautions and Medhya facts first; show the status of everything else |
+| Prompt longer than 2,048 tokens (silent cut-off) | token budget and evidence trimming (§3.4.4); log prompt length |
+| Jury asks "did you train the model?" | No: AyurParam as released, pinned revision; our contribution is grounding, verification and safety (§3.4.1) |
+| Pressure to fine-tune late | only a LoRA, only with BAMS-approved data, only if it beats the base model on our evaluation (§3.4.2) |
 
 ---
 
 ## 10. Open items
 See HANDOFF §11. Also: confirm the Phase 2 deadline; assign E1–E3; college HPC access (§6 questions); record the
-pinned AyurParam revision; choose the embedding model.
+pinned AyurParam revision; choose the embedding model; implement the token budget (§3.4.4); LoRA go/no-go by
+5 Dec (§3.4.2); confirm the AyurParam licence.
