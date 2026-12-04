@@ -73,3 +73,30 @@ def test_untagged_model_through_pipeline():
 def test_range_citation_verifies_against_each_item():
     verified, _ = check("Guḍūcī svarasa is medhya [E1-E2].", EV)
     assert verified and verified[0].citations == ["E1", "E2"]
+
+
+def test_added_negation_or_restriction_is_unverified():
+    # HPC run, 4 Dec 2026: overlap alone passed both of these against sources that never say them
+    ev = [Evidence(eid="E1", kind="fact", source_id="AH", source_name="Aṣṭāṅga Hṛdaya", ref="Ut 39.44–45",
+                   translation="Yaṣṭīmadhu powder with milk; Guḍūcī juice. [Same effects as Caraka.]",
+                   facts=["form (kalpanā): svarasa", "for: medhya"])]
+    v, u = check("Powdering it would not be effective for this purpose.", ev)
+    assert not v and "adds 'not'" in u[0].reason
+    v, u = check("Guḍūcī juice is medhya, but only as juice [E1].", ev)
+    assert not v and "only" in u[0].reason and u[0].cited_by == "model"
+    v, _ = check("Guḍūcī juice is medhya [E1].", ev)     # the same claim without the restriction still passes
+    assert v
+
+
+def test_negation_present_in_the_source_is_fine():
+    ev = [Evidence(eid="E1", kind="fact", source_id="X", source_name="Source", ref="1.1",
+                   translation="Guḍūcī juice is not given in pregnancy.")]
+    v, _ = check("Guḍūcī juice is not given in pregnancy [E1].", ev)
+    assert v
+
+
+def test_copied_evidence_list_is_not_an_answer():
+    text = ("[E1] Caraka Saṃhitā Ci 1.3.30–31 | English: Guḍūcī juice; Śaṅkhapuṣpī paste. "
+            "Facts: form (kalpanā): svarasa; for: medhya.")
+    v, u = check(text, EV)
+    assert not v and all("copies the evidence list" in s.reason for s in u)

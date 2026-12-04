@@ -55,21 +55,30 @@ def _cut(text: str, n: int) -> str:
     return cut.rstrip(" ,;|") + " …"
 
 
-def evidence_block(evs: list[Evidence], max_chars: int = 700, sanskrit_chars: int | None = None) -> str:
-    """English meaning (most useful to AyurParam) first, then the Sanskrit; sanskrit_chars=0 leaves it out."""
+def evidence_block(evs: list[Evidence], max_chars: int = 700, sanskrit_chars: int | None = None,
+                   fallback_chars: int = 0) -> str:
+    """English meaning (most useful to AyurParam) first, then the Sanskrit; sanskrit_chars=0 leaves it out.
+
+    fallback_chars > 0: an item with no English at all (e.g. Cakrapāṇi's commentary) shows that much Sanskrit
+    instead of an empty line, even when sanskrit_chars=0.
+    """
     sk = max_chars if sanskrit_chars is None else sanskrit_chars
     lines = []
     for e in evs:
-        lines.append(f"[{e.eid}] {e.source_name} {e.ref} | English: {_cut(e.english(), max_chars)}")
+        en = e.english()
+        if not en.strip() and e.text_iast and fallback_chars > 0 and sk <= 0:
+            lines.append(f"[{e.eid}] {e.source_name} {e.ref} | Sanskrit: {_cut(e.text_iast, fallback_chars)}")
+            continue
+        lines.append(f"[{e.eid}] {e.source_name} {e.ref} | English: {_cut(en, max_chars)}")
         if e.text_iast and sk > 0:
             lines.append(f"     Sanskrit: {_cut(e.text_iast, sk)}")
     return "\n".join(lines)
 
 
 def answer_prompt(question: str, evs: list[Evidence], language: str = "en", max_chars: int = 700,
-                  sanskrit_chars: int | None = None) -> str:
-    return ANSWER_TEMPLATE.format(evidence=evidence_block(evs, max_chars, sanskrit_chars), question=question,
-                                  language_rule=LANGUAGE_RULE.get(language, LANGUAGE_RULE["en"]))
+                  sanskrit_chars: int | None = None, fallback_chars: int = 0) -> str:
+    return ANSWER_TEMPLATE.format(evidence=evidence_block(evs, max_chars, sanskrit_chars, fallback_chars),
+                                  question=question, language_rule=LANGUAGE_RULE.get(language, LANGUAGE_RULE["en"]))
 
 
 def support_prompt(sentence: str, evs: list[Evidence], max_chars: int = 700,
@@ -92,36 +101,54 @@ Counter = Callable[[str], int]
 SHORTEN = [(700, 700), (500, 300), (350, 160)]   # (English chars, Sanskrit chars) per evidence item
 LAST_RESORT = (250, 0)                            # English only
 
+# "compact" evidence (default since 4 Dec 2026). On the HPC (3 Dec) AyurParam invented doses and references with the
+# full ~1,560-token evidence block (0 verified), but gave faithful answers with a short English-only block. Compact
+# keeps the top `k` items, English only, at most `chars` characters each; the full Sanskrit stays in the UI evidence.
+# An item with no English (the commentary) gets a short Sanskrit snippet instead of an empty line.
+COMPACT_K = 5
+COMPACT_CHARS = 350
+COMPACT_SANSKRIT_FALLBACK = 200
+
 
 def fit_answer_prompt(question: str, evs: list[Evidence], language: str, count: Counter,
-                      limit: int) -> tuple[str, list[Evidence], dict]:
+                      limit: int, style: str = "full", compact_k: int = COMPACT_K,
+                      compact_chars: int = COMPACT_CHARS) -> tuple[str, list[Evidence], dict]:
     """The longest answer prompt that fits `limit` tokens.
 
     Returns (prompt, evidence kept, budget info). Evidence is ranked (E1 best), so items are dropped from the end
     and the kept E-ids stay E1…Ek. Cautions are not evidence (they are added by safety.py), so they are never cut.
+    style="compact": only the top `compact_k` items, English only, `compact_chars` characters each.
     """
-    info = {"limit": limit, "evidence_in": len(evs), "dropped": [], "shortened": False}
+    info = {"limit": limit, "evidence_in": len(evs), "dropped": [], "shortened": False, "style": style}
 
     def done(prompt: str, kept: list[Evidence], n: int) -> tuple[str, list[Evidence], dict]:
         info.update(prompt_tokens=n, evidence_kept=len(kept), over_limit=n > limit)
         return prompt, kept, info
 
-    for step, (en, sk) in enumerate(SHORTEN):
-        p = answer_prompt(question, evs, language, en, sk)
+    steps = SHORTEN
+    fb = 0
+    if style == "compact":
+        fb = min(COMPACT_SANSKRIT_FALLBACK, compact_chars)
+        k = max(1, compact_k)
+        info["dropped"] = [e.eid for e in evs[k:]]
+        evs = list(evs[:k])
+        steps = [(compact_chars, 0)]
+    for step, (en, sk) in enumerate(steps):
+        p = answer_prompt(question, evs, language, en, sk, fb)
         n = count(p)
         if n <= limit:
             info["shortened"] = step > 0
             return done(p, evs, n)
     info["shortened"] = True
     kept = list(evs)
-    en, sk = SHORTEN[-1]
+    en, sk = steps[-1]
     while len(kept) > 1:
         info["dropped"].insert(0, kept.pop().eid)
-        p = answer_prompt(question, kept, language, en, sk)
+        p = answer_prompt(question, kept, language, en, sk, fb)
         n = count(p)
         if n <= limit:
             return done(p, kept, n)
-    p = answer_prompt(question, kept, language, *LAST_RESORT)
+    p = answer_prompt(question, kept, language, *LAST_RESORT, fb)
     return done(p, kept, count(p))
 
 

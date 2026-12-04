@@ -48,7 +48,10 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
     q = synonyms.parse(question)
     a.language, a.herb = q.language, q.herb
     t1 = time.time()
-    evidence = retrieve.search(q, k=top_k or s.top_k)
+    k = top_k or s.top_k
+    if s.evidence_style == "compact":   # retrieve only k items, so the retriever's fact/verse mix still applies
+        k = min(k, s.compact_k)
+    evidence = retrieve.search(q, k=k)
     a.disagreements = retrieve.disagreements(q)
     t["retrieve"] = time.time() - t1
 
@@ -57,7 +60,8 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
     prompt = ""
     if evidence:
         count = lambda p: llm.count_tokens(p, system=SYSTEM)  # noqa: E731
-        prompt, evidence, a.budget = fit_answer_prompt(question, evidence, q.language, count, s.prompt_budget)
+        prompt, evidence, a.budget = fit_answer_prompt(question, evidence, q.language, count, s.prompt_budget,
+                                                       s.evidence_style, s.compact_k, s.compact_chars)
         a.budget["exact"] = llm.exact_tokens
     a.evidence = evidence
 
@@ -109,7 +113,7 @@ def main(argv=None):
         print(f"\nPrompt: {b['prompt_tokens']} / {b['limit']} tokens ({'exact' if b.get('exact') else 'estimated'}); "
               f"evidence {b['evidence_kept']}/{b['evidence_in']}"
               + (f", dropped {', '.join(b['dropped'])}" if b["dropped"] else "")
-              + (", shortened" if b["shortened"] else ""))
+              + (", shortened" if b["shortened"] else "") + f", {b.get('style', 'full')} evidence")
     print("\n" + res.disclaimer, f"\n{res.timings}")
 
 

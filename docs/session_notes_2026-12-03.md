@@ -65,3 +65,32 @@ Transferring code (no git, no `patch`): tar.gz → base64 → typed in pieces of
    - BAMS review: the 4 cautions, the cached answers, 10 NIIMH questions, 30 draft questions.
    - Ask the HPC admin about SSH access and the memory others use on the slice.
    - Decide whether to commit and push this work.
+
+## 5. Update 4 Dec 2026: compact evidence (Phase 2 follow-up), done locally
+- New setting `PRAMANA_EVIDENCE=compact|full` (default **compact**), plus `PRAMANA_COMPACT_K=5` and `PRAMANA_COMPACT_CHARS=350`.
+  - Compact retrieves k=5, so the retriever's fact/verse mix is kept.
+  - English only, at most 350 chars per item.
+  - An item with no English (Cakrapāṇi's commentary) shows a 200-char Sanskrit snippet instead of an empty line.
+  - `budget.style` records the mode.
+- Files: `prompts.py`, `config.py`, `pipeline.py`, `eval/run_eval.py`, `.env.example`, `tests/test_budget.py` (+3 tests).
+- Demo prompts are now ~760–810 tokens (estimated), down from ~1,560. Tests: 95 passed, 6 skipped; sheet check 0 errors.
+- Next: copy `prompts.py`, `config.py` and `pipeline.py` to the HPC, then rerun the 5 demo questions.
+
+## 6. HPC rerun with compact evidence (4 Dec 2026, `~/Pramana/logs/phase2_compact.log`)
+| Demo | Time | Prompt | Verified / unverified | Notes |
+|---|---|---|---|---|
+| 1 Which form for memory | 11 s | 980 | 1 / 0 | "The form … is svarasa." Correct |
+| 2 Āmavāta vs Medhya | 21 s | 914 | 0 / 2 | invented reasons ("digest āma, pacify vāta"); rejected correctly |
+| 3 Why juice not powder | 7 s | 983 | 3 / 0 → **1 / 2** after the guard | "only when taken as juice" and "powdering would not be effective" are not in the source |
+| 4 70-year-old + diabetes | 62 s | 918 | 4 / 0 → **0 / 4** after the guard | the model copied the evidence list back instead of answering |
+| 5 Hindi (अमृता के गुण) | 12 s | 887 | 0 / 5 | the overlap verifier cannot match a Hindi answer to English/IAST evidence |
+- Total: 8 verified / 7 unverified, against 3 / 27 with full evidence on 3 Dec. Peak GPU 6.0–6.1 GB. Answers are 2–8× faster (7–62 s, was 49–160 s).
+- Verifier fixes (`verify.py`, local; not yet copied to the HPC):
+  - A sentence that adds a negation or restriction (not, only, never, avoid…) that its source lacks is now Unverified.
+  - A copied evidence line ("| English:", "Facts:") is now Unverified, labelled "copies the evidence list instead of answering".
+  - New tests in `tests/test_citations.py`.
+- After the fixes, replaying the same answers locally gives about 2 sentences verified.
+- Open questions:
+  - Hindi answers can't be verified. Options: answer in English and translate the verified sentences, or a Hindi-English word list.
+  - Demo 4: the model echoes the evidence for safety questions. The safety cautions still come from `safety.py`.
+- Tests: 98 passed, 6 skipped; sheet check 0 errors.

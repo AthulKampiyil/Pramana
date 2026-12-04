@@ -25,6 +25,13 @@ DOSE_WORDS = re.compile(r"\b(dose|dosage|parts?|pala|karṣa|karsa|māṣa|masa|
 SUPPORT_MIN = 0.5
 MATCH_MIN_WORDS = 2      # a verifier-matched source needs 2+ shared content words ("kalka is medhya" is not enough)
 IGNORE = {"gives", "says", "source", "sources", "guduci", "pramana", "e"}
+# Word overlap cannot see meaning (HPC, 4 Dec 2026): "Powdering it would not be effective" matched a source that only
+# lists "Yaṣṭīmadhu powder", and "medhya, but only when taken as juice" matched one that just lists juice. A sentence
+# that adds a negation or restriction its evidence does not contain is a claim beyond the source: Unverified.
+QUALIFIERS = re.compile(r"\b(not|no|never|cannot|can't|don't|doesn't|isn't|aren't|won't|shouldn't|without|only|"
+                        r"ineffective|avoid|avoided|contraindicated|harmful|unsafe)\b|नहीं|केवल|सिर्फ़?", re.I)
+# The model sometimes copies the evidence list back ("Caraka Saṃhitā Ci 1.3.30–31 | English: …"): not an answer.
+ECHO = re.compile(r"\|\s*(English|Sanskrit)\s*:|^\s*Facts\s*:", re.I)
 
 
 def citations(sentence: str) -> list[str]:
@@ -77,6 +84,13 @@ def match_source(sentence: str, evidence: list[Evidence]) -> tuple[Evidence | No
     return (best, best_score) if best_score >= SUPPORT_MIN else (None, best_score)
 
 
+def added_qualifiers(sentence: str, evs: list[Evidence]) -> list[str]:
+    """Negation / restriction words in the sentence that none of the evidence contains."""
+    ev = " ".join(e.all_text() for e in evs).lower()
+    found = {m.group(0).strip().lower() for m in QUALIFIERS.finditer(sentence)}
+    return sorted(w for w in found if not re.search(rf"(?<!\w){re.escape(w)}(?!\w)", ev))
+
+
 def llm_budget(llm, max_new: int) -> int:
     """Prompt tokens allowed for a short reply of max_new tokens (verifier, safety classifier)."""
     from .config import get_settings
@@ -107,6 +121,8 @@ def check(answer_text: str, evidence: list[Evidence], mode: str = "overlap", llm
         low = text.lower()
         if not cites and any(p in low for p in NOT_FOUND):
             sent.verified, sent.reason = True, "states that the texts do not cover this"
+        elif ECHO.search(text):
+            sent.reason = "copies the evidence list instead of answering"
         elif not cites:
             src, score = match_source(text, evidence)
             if src is None:
@@ -114,7 +130,10 @@ def check(answer_text: str, evidence: list[Evidence], mode: str = "overlap", llm
             else:
                 sent.citations, sent.cited_by = [src.eid], "verifier"
                 sent.reason = f"no citation from the model; source matched by the verifier (word overlap {score:.0%})"
-                sent.verified = _llm_agrees(text, [src], mode, llm, sent)
+                extra = added_qualifiers(text, [src])
+                if extra:
+                    sent.reason += f"; adds '{', '.join(extra)}', which the source does not say"
+                sent.verified = not extra and _llm_agrees(text, [src], mode, llm, sent)
         elif any(c not in by_id for c in cites):
             sent.reason = "cites evidence that does not exist: " + ", ".join(c for c in cites if c not in by_id)
         else:
@@ -122,6 +141,9 @@ def check(answer_text: str, evidence: list[Evidence], mode: str = "overlap", llm
             score = overlap(text, cited)
             sent.cited_by = "model"
             sent.reason = f"word overlap {score:.0%}"
-            sent.verified = score >= SUPPORT_MIN and _llm_agrees(text, cited, mode, llm, sent)
+            extra = added_qualifiers(text, cited)
+            if extra:
+                sent.reason += f"; adds '{', '.join(extra)}', which the source does not say"
+            sent.verified = score >= SUPPORT_MIN and not extra and _llm_agrees(text, cited, mode, llm, sent)
         (verified if sent.verified else unverified).append(sent)
     return verified, unverified

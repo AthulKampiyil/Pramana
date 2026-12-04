@@ -57,6 +57,34 @@ def test_shortening_cuts_sanskrit_before_english():
     assert count(p) <= 400 and "English:" in p
 
 
+def test_compact_keeps_top_k_english_only():
+    evs = make_evidence(8)
+    p, kept, info = fit_answer_prompt("Which form?", evs, "en", count, 1600, style="compact", compact_k=5,
+                                      compact_chars=350)
+    assert [e.eid for e in kept] == ["E1", "E2", "E3", "E4", "E5"]
+    assert info["dropped"] == ["E6", "E7", "E8"] and info["style"] == "compact"
+    assert "Sanskrit:" not in p and "ka kha ga" not in p
+    assert not any(f"[E{i}]" in p for i in (6, 7, 8))
+    for line in p.splitlines():
+        if line.startswith("[E"):
+            assert len(line.split("English: ", 1)[1]) <= 352     # 350 chars + " …"
+
+
+def test_compact_still_fits_a_small_budget():
+    p, kept, info = fit_answer_prompt("q", make_evidence(8), "en", count, 450, style="compact")
+    assert count(p) <= 450 and not info["over_limit"]
+    assert info["dropped"][-3:] == ["E6", "E7", "E8"] and len(kept) < 5
+
+
+def test_compact_shows_short_sanskrit_only_when_there_is_no_english():
+    evs = make_evidence(2, 600)
+    evs[1].translation = ""
+    p, _, _ = fit_answer_prompt("q", evs, "en", count, 1600, style="compact")
+    lines = [ln for ln in p.splitlines() if ln.startswith("[E")]
+    assert "English:" in lines[0] and "Sanskrit" not in lines[0]
+    assert lines[1].startswith("[E2] Source 2 2.1 | Sanskrit: ka kha ga") and len(lines[1].split("Sanskrit: ")[1]) <= 202
+
+
 def test_question_only_prompts_fit():
     long_q = "Is Giloy safe for my mother who takes many medicines? " * 120
     p = fit_question(safety_prompt, long_q, LLM.count_tokens, 500)

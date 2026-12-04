@@ -63,7 +63,9 @@ def system_b(q: str, llm, k: int = 8) -> dict:
         e.translation = e.translation or ""
     if evs:   # same 2,048-token budget as system C, so A/B/C are compared fairly
         count = lambda x: llm.count_tokens(x, system=SYSTEM)  # noqa: E731
-        prompt, evs, _ = fit_answer_prompt(q, evs, p.language, count, get_settings().prompt_budget)
+        st = get_settings()
+        prompt, evs, _ = fit_answer_prompt(q, evs, p.language, count, st.prompt_budget,
+                                           st.evidence_style, st.compact_k, st.compact_chars)
         text = llm.generate(prompt, system=SYSTEM)
     else:
         text = "This is not found in the texts available to Pramāṇa."

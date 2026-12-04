@@ -55,6 +55,9 @@ class Settings:
     embed_model: str = ""                # empty = BM25 only
     verify: str = "overlap"              # overlap | llm
     top_k: int = 8
+    evidence_style: str = "compact"      # compact (top 5, English only, 350 chars) | full (AyurParam: compact)
+    compact_k: int = 5
+    compact_chars: int = 350
     neo4j_uri: str = ""
     neo4j_user: str = "neo4j"
     neo4j_password: str = ""
@@ -92,6 +95,9 @@ def get_settings(**overrides) -> Settings:
         embed_model=e("PRAMANA_EMBED_MODEL", ""),
         verify=e("PRAMANA_VERIFY", "overlap").lower(),
         top_k=_int("PRAMANA_TOP_K", 8),
+        evidence_style=e("PRAMANA_EVIDENCE", "compact").lower(),
+        compact_k=_int("PRAMANA_COMPACT_K", 5),
+        compact_chars=_int("PRAMANA_COMPACT_CHARS", 350),
         neo4j_uri=e("NEO4J_URI", ""),
         neo4j_user=e("NEO4J_USER") or e("NEO4J_USERNAME") or "neo4j",
         neo4j_password=e("NEO4J_PASSWORD", ""),
