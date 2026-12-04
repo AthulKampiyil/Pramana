@@ -76,7 +76,10 @@ def test_ayurparam_prompt_format():
     from pramana.prompts import answer_prompt, plain_prompt
     ev = [Evidence(eid="E1", kind="fact", source_id="CS", source_name="Caraka", ref="Ci 1.3.30", translation="juice")]
     p = format_ayurparam(answer_prompt("Which form?", ev), system="SYS")
-    assert p.startswith("<context> SYS\n") and p.endswith("<user> Which form? <assistant>") and "TASK:" not in p
+    assert p.startswith("<context> SYS\nNumbered evidence") and p.endswith("<assistant>") and "TASK:" not in p
+    # the instructions follow the question in the <user> turn; the citation rule is not inside <context>
+    ctx, user = p.split("<user>", 1)
+    assert user.lstrip().startswith("Question: Which form?") and "[E1]" in user and "End EVERY" not in ctx
     assert "[E1] Caraka Ci 1.3.30 | English: juice" in p
     assert format_ayurparam(plain_prompt("What is Guḍūcī?")) == "<user> What is Guḍūcī? <assistant>"
     assert clean_reply("Svarasa [E1]. <user> next question") == "Svarasa [E1]."

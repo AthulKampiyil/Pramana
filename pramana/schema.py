@@ -38,6 +38,7 @@ class Sentence:
     verified: bool = False
     reason: str = ""
     dose_label: bool = False
+    cited_by: str = ""        # model (AyurParam wrote the [E#]) | verifier (matched by word overlap) | "" none
 
 
 @dataclass
@@ -73,6 +74,7 @@ class Answer:
     plain_answer: str = ""           # plain AyurParam, no retrieval (demo 6 / system A)
     disclaimer: str = ""
     backend: str = ""
+    facts_backend: str = ""          # where the knowledge-base facts came from: neo4j | sheet
     verify_mode: str = ""
     timings: dict[str, float] = field(default_factory=dict)
     from_cache: bool = False

@@ -1,4 +1,4 @@
-// Review status of the claims behind each item (weakest one wins). Same labels as app/ask.py.
+// Review status of the claims behind each item (weakest one wins).
 export const STATUS: Record<string, { label: string; tone: 'ok' | 'mid' | 'low' | 'plain' }> = {
   accepted: { label: 'Expert-accepted', tone: 'ok' },
   edited: { label: 'Expert-edited', tone: 'ok' },
@@ -15,6 +15,13 @@ export function weakest(statuses: string[]): string {
   const seen = statuses.filter((s) => ORDER.includes(s))
   if (!seen.length) return ''
   return seen.reduce((a, b) => (ORDER.indexOf(a) <= ORDER.indexOf(b) ? a : b))
+}
+
+// Where the knowledge-base facts came from (api.py: facts / facts_backend).
+export function factsLabel(backend: string): string {
+  if (backend === 'neo4j') return 'Facts: Neo4j knowledge graph'
+  if (backend === 'sheet') return 'Facts: spreadsheet (Neo4j not in use)'
+  return `Facts: ${backend}`
 }
 
 export const STEPS = [

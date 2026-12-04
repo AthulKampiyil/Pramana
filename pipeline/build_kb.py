@@ -3,15 +3,14 @@
     python pipeline/build_kb.py --check     # validate the sheet only (no database needed)
     python pipeline/build_kb.py             # validate, then (re)load Neo4j
 
-Connection settings (environment variables):
-    NEO4J_URI (default bolt://localhost:7687), NEO4J_USER (default neo4j),
+Connection settings (environment variables, or `.env` in the repo root):
+    NEO4J_URI (e.g. neo4j+s://<id>.databases.neo4j.io for AuraDB), NEO4J_USER or NEO4J_USERNAME (default neo4j),
     NEO4J_PASSWORD (required for loading), NEO4J_DATABASE (default neo4j)
 
 Every node this script creates carries the label :KB. A reload deletes ONLY :KB nodes,
 so anything else in the database is left alone.
 """
 import argparse
-import os
 import sys
 from collections import Counter
 from pathlib import Path
@@ -178,7 +177,8 @@ def validate(data):
 
 # ---------------------------------------------------------------------- loading
 def workflow_props(r):
-    return {c: r[c] for c in WORKFLOW}
+    """Review workflow + the claim's own source, so a claim keeps its source even when it has no verse node."""
+    return {**{c: r[c] for c in WORKFLOW}, "source_id": r.get("source_id", ""), "verse_ref": r.get("verse_ref", "")}
 
 
 def verse_key(r):
@@ -188,12 +188,13 @@ def verse_key(r):
 def load(data, vocab, include_rejected):
     from neo4j import GraphDatabase
 
-    uri = os.environ.get("NEO4J_URI", "bolt://localhost:7687")
-    user = os.environ.get("NEO4J_USER", "neo4j")
-    pwd = os.environ.get("NEO4J_PASSWORD")
-    db = os.environ.get("NEO4J_DATABASE", "neo4j")
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))   # run as a script: make the pramana package importable
+    from pramana.config import get_settings   # reads .env too; the same settings the app uses
+    s = get_settings()
+    uri, user, pwd, db = s.neo4j_uri or "bolt://localhost:7687", s.neo4j_user, s.neo4j_password, s.neo4j_database
     if not pwd:
-        sys.exit("Set NEO4J_PASSWORD (and NEO4J_URI / NEO4J_USER if not default) before loading.")
+        sys.exit("Set NEO4J_PASSWORD (and NEO4J_URI / NEO4J_USER) in .env or the environment before loading.")
 
     keep = (lambda df: df) if include_rejected else (lambda df: df[df["status"] != "rejected"])
     driver = GraphDatabase.driver(uri, auth=(user, pwd))
@@ -236,7 +237,7 @@ def load(data, vocab, include_rejected):
         "SET t.name = r.name, t.type = r.type, t.edition = r.edition_or_link, t.note = r.note",
         rows=rows(data["sources"]))
     verses = {}
-    for tab in CLAIM_TABS:
+    for tab in list(CLAIM_TABS) + [t for t in OPTIONAL_TABS if t in data]:
         for r in rows(data[tab]):
             k = verse_key(r)
             if not k:
@@ -246,7 +247,8 @@ def load(data, vocab, include_rejected):
             v["text_dev"] = v["text_dev"] or r.get("verse_dev", "")
             v["translation"] = v["translation"] or r.get("translation", "")
     run("UNWIND $rows AS r MATCH (t:Text {id: r.source_id}) MERGE (v:KB:Verse {key: r.key}) "
-        "SET v.ref = r.ref, v.text_dev = r.text_dev, v.translation = r.translation MERGE (v)-[:IN_TEXT]->(t)",
+        "SET v.source_id = r.source_id, v.ref = r.ref, v.text_dev = r.text_dev, v.translation = r.translation "
+        "MERGE (v)-[:IN_TEXT]->(t)",
         rows=list(verses.values()))
 
     def claim_rows(tab, idcol):
@@ -327,6 +329,9 @@ def load(data, vocab, include_rejected):
         "MATCH (n:KB) UNWIND labels(n) AS l WITH l WHERE l <> 'KB' RETURN l AS label, count(*) AS n "
         "ORDER BY label", database_=db)
     print("loaded:", ", ".join(f"{r['label']}={r['n']}" for r in records))
+    records, _, _ = driver.execute_query(
+        "MATCH (:KB)-[r]->(:KB) RETURN type(r) AS rel, count(*) AS n ORDER BY rel", database_=db)
+    print("relationships:", ", ".join(f"{r['rel']}={r['n']}" for r in records))
     driver.close()
 
 

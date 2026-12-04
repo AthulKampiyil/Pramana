@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field
 
 from . import cache
 from .config import DISCLAIMER, ROOT, get_settings
+from .graph import kb_status
 
 WEB_DIST = Path(os.environ.get("PRAMANA_WEB_DIST", ROOT / "web" / "dist"))
 MAX_QUESTION_CHARS = 500
@@ -65,7 +66,8 @@ class AskRequest(BaseModel):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "backend": get_settings().llm}
+    kb = kb_status()
+    return {"ok": True, "backend": get_settings().llm, "facts": kb["backend"], "facts_reason": kb["reason"]}
 
 
 @app.get("/api/meta")
@@ -75,6 +77,8 @@ def meta():
     return {
         "backend": s.llm,
         "verify": s.verify,
+        "facts": (kb := kb_status())["backend"],
+        "facts_reason": kb["reason"],
         "demo_questions": [{**q, "cached": cache.key(q["question"]) in answers} for q in cache.demo_questions()],
         "cache": m,
         "disclaimer": DISCLAIMER,

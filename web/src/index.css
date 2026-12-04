@@ -946,6 +946,19 @@ details[open] > summary::before {
   color: var(--ink);
   font-weight: 600;
 }
+.legend {
+  margin: 0 auto 0.9rem;
+}
+.legend summary {
+  cursor: pointer;
+}
+.legend-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
 .foot-disc {
   font-family: var(--serif);
   font-size: 0.92rem;
@@ -1022,4 +1035,15 @@ details[open] > summary::before {
   .topbar-actions a {
     display: none;
   }
+}
+
+/* source matched by the verifier (AyurParam gave no [E#]): dashed, marked with * */
+.cite.matched {
+  border-style: dashed;
+}
+.matched-note {
+  margin-top: 0.6rem;
+  font-family: var(--sans);
+  font-size: 0.76rem;
+  color: var(--muted);
 }

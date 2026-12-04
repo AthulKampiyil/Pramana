@@ -59,11 +59,14 @@ def folded_content(s: str) -> set[str]:
 
 
 _ABBREV = re.compile(r"\b(no|nos|vol|p|pp|ed|eds|cf|e\.g|i\.e|viz|etc|ch|ref|refs|Dr|St)\.$", re.I)
-_SENT_END = re.compile(r"[.!?।॥](\s*\[E\d+(?:\s*,\s*E\d+)*\])?\s+(?=[A-Zऀ-ॿ\"'(])")
+# One citation bracket: [E1], (E1), [E1, E2], [E1; E2], [E1-E3], [E1–E3]. verify.py reads the same pattern.
+CITE_ITEM = r"E\d+(?:\s*[-–]\s*E?\d+)?"
+CITE_BRACKET = rf"[\[(]\s*{CITE_ITEM}(?:\s*[,;]\s*{CITE_ITEM})*\s*[\])]"
+_SENT_END = re.compile(rf"[.!?।॥]((?:\s*{CITE_BRACKET})*)\s+(?=[A-Zऀ-ॿ\"'(])")
 
 
 def split_sentences(s: str) -> list[str]:
-    """Split after . ! ? । ॥ (keeping a trailing [E1, E2] citation with its sentence)."""
+    """Split after . ! ? । ॥ (keeping citations written after the full stop, e.g. "… svarasa. [E1]", with it)."""
     s = " ".join((s or "").split())
     out, start = [], 0
     for m in _SENT_END.finditer(s):

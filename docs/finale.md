@@ -37,7 +37,7 @@ worker is connected; say that live CPU answers take minutes.
 | If … | Then |
 |---|---|
 | Venue internet is fine | Public Space link, demo buttons (cached answers) |
-| Space is down or slow | Laptop: `streamlit run app/ask.py` with the committed `data/cache/demo_answers.json`. Works **offline**: the demo buttons need neither the model nor the texts |
+| Space is down or slow | Laptop: `python -m pramana.api` (after `cd web && npm run build`) with the committed `data/cache/demo_answers.json`. Works **offline**: the demo buttons need neither the model nor the texts |
 | A live question is wanted | HPC worker + SSH tunnel (`hpc/README.md` §3), or the Colab notebook; otherwise say it runs live in minutes on CPU and show the cached one |
 | Laptop fails | Second laptop with the same set-up; screen recording of the demo (record it on 10 Dec) |
 
@@ -45,7 +45,7 @@ Offline laptop check (do it on 14 Dec, Wi-Fi off):
 ```bash
 git pull && pip install -r requirements.txt
 python -m pramana.cache show          # 5 answers, built with the real model (not "mock")
-streamlit run app/ask.py              # click every demo button
+(cd web && npm ci && npm run build) && python -m pramana.api   # open http://localhost:8000, click every demo button
 ```
 
 ## 4. Checklist before leaving for Mumbai

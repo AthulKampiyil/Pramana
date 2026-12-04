@@ -1,0 +1,4 @@
+# Team knowledge-base viewer only (app/app.py, needs Neo4j). Not used by the public app, Docker image or CI.
+# pip install -r requirements.txt -r requirements-viewer.txt && streamlit run app/app.py
+streamlit==1.67.0
+pyvis==0.3.2

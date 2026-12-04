@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ask, getMeta } from './api'
 import { AnswerView } from './components/AnswerView'
-import { STEPS } from './labels'
+import { StatusBadge } from './components/Badge'
+import { STATUS, STEPS, factsLabel } from './labels'
 import type { Answer, Meta } from './types'
 
 const FALLBACK_DISCLAIMER = 'For study and reference. Consult a qualified Vaidya before any use.'
@@ -240,6 +241,14 @@ export default function App() {
 
       <footer className="foot">
         {!answer && <p className="foot-disc">{disclaimer}</p>}
+        <details className="legend">
+          <summary>Review badges: how far each source has been checked</summary>
+          <div className="legend-chips">
+            {Object.keys(STATUS).map((k) => (
+              <StatusBadge key={k} status={k} />
+            ))}
+          </div>
+        </details>
         <p>
           <b>Credits</b>
           <br />
@@ -251,6 +260,7 @@ export default function App() {
             <>
               <br />
               Model backend: {meta.backend}
+              {meta.facts && ` · ${factsLabel(meta.facts)}${meta.facts_reason ? ` (${meta.facts_reason})` : ''}`}
               {meta.cache?.built_at && ` · demo answers built ${meta.cache.built_at} (${meta.cache.status ?? ''})`}
             </>
           )}

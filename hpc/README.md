@@ -48,7 +48,7 @@ sbatch hpc/worker.slurm                # prints the node name in logs/worker-<id
 # on your laptop (keep this window open):
 ssh -N -L 8765:<node>:8765 <user>@<hpc-login-host>
 # then, on your laptop:
-PRAMANA_LLM=remote PRAMANA_REMOTE_URL=http://127.0.0.1:8765 streamlit run app/ask.py
+PRAMANA_LLM=remote PRAMANA_REMOTE_URL=http://127.0.0.1:8765 python -m pramana.api   # web app at http://localhost:8000
 ```
 
 The worker listens only inside the cluster; the SSH tunnel is the only way in. Set the same

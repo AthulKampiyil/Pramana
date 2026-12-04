@@ -23,6 +23,7 @@ export interface Sentence {
   verified: boolean
   reason: string
   dose_label: boolean
+  cited_by?: string
 }
 
 export interface Warning {
@@ -55,6 +56,7 @@ export interface Answer {
   plain_answer: string
   disclaimer: string
   backend: string
+  facts_backend?: string
   verify_mode: string
   timings: Record<string, number>
   from_cache: boolean
@@ -71,6 +73,8 @@ export interface DemoQuestion {
 export interface Meta {
   backend: string
   verify: string
+  facts?: string
+  facts_reason?: string
   demo_questions: DemoQuestion[]
   cache: { built_at?: string; status?: string; llm?: { backend?: string; device?: string } }
   disclaimer: string

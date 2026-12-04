@@ -36,6 +36,6 @@ installs them.
 AyurParam (2.9B) fits in 16 GB RAM in float32 only just; expect minutes per live answer. The demo questions
 always come from the cache, so they stay instant.
 
-## Fallback: the Streamlit page
-`app/ask.py` still works (`streamlit run app/ask.py`). To publish it instead, set `sdk: streamlit`,
-`sdk_version: 1.67.0`, `app_file: app/ask.py` in `deploy/space_header.yml` and drop `app_port`.
+## Fallback
+If the Space is down, run the same image or app locally: `docker build -t pramana . && docker run -p 7860:7860 pramana`,
+or `(cd web && npm ci && npm run build) && python -m pramana.api`.

@@ -45,7 +45,7 @@ class Settings:
     model_path: str | None = None        # local folder with the weights (HPC without internet)
     load_4bit: bool = False
     device: str = "auto"                 # auto | cpu | cuda
-    max_new_tokens: int = 400
+    max_new_tokens: int = 200           # 4 short sentences; fewer tokens = faster without the KV cache
     context_tokens: int = 2048           # AyurParam's context: prompt + answer together (model card)
     max_prompt_tokens: int = 1600        # prompt budget; evidence is shortened / dropped to fit (PLAN §3.4.4)
     remote_url: str = ""
@@ -59,6 +59,7 @@ class Settings:
     neo4j_user: str = "neo4j"
     neo4j_password: str = ""
     neo4j_database: str = "neo4j"
+    kb: str = "auto"                     # auto (Neo4j if configured, else sheet) | neo4j (fail if unreachable) | sheet
     extra: dict = field(default_factory=dict)
 
     @property
@@ -68,7 +69,7 @@ class Settings:
 
     @property
     def use_graph(self) -> bool:
-        return bool(self.neo4j_uri and self.neo4j_password)
+        return self.kb != "sheet" and bool(self.neo4j_uri and self.neo4j_password)
 
 
 def get_settings(**overrides) -> Settings:
@@ -81,7 +82,7 @@ def get_settings(**overrides) -> Settings:
         model_path=e("PRAMANA_MODEL_PATH") or None,
         load_4bit=e("PRAMANA_LOAD_4BIT", "0").lower() in ("1", "true", "yes"),
         device=e("PRAMANA_DEVICE", "auto").lower(),
-        max_new_tokens=_int("PRAMANA_MAX_NEW_TOKENS", 400),
+        max_new_tokens=_int("PRAMANA_MAX_NEW_TOKENS", 200),
         context_tokens=_int("PRAMANA_CONTEXT_TOKENS", 2048),
         max_prompt_tokens=_int("PRAMANA_MAX_PROMPT_TOKENS", 1600),
         remote_url=e("PRAMANA_REMOTE_URL", "").rstrip("/"),
@@ -92,9 +93,10 @@ def get_settings(**overrides) -> Settings:
         verify=e("PRAMANA_VERIFY", "overlap").lower(),
         top_k=_int("PRAMANA_TOP_K", 8),
         neo4j_uri=e("NEO4J_URI", ""),
-        neo4j_user=e("NEO4J_USER", "neo4j"),
+        neo4j_user=e("NEO4J_USER") or e("NEO4J_USERNAME") or "neo4j",
         neo4j_password=e("NEO4J_PASSWORD", ""),
         neo4j_database=e("NEO4J_DATABASE", "neo4j"),
+        kb=e("PRAMANA_KB", "auto").lower(),
     )
     for k, v in overrides.items():
         setattr(s, k, v)

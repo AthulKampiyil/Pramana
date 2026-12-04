@@ -24,8 +24,7 @@ python -m pramana.index build              # verse index -> data/index/
 python -m pramana.pipeline "Which form of Guḍūcī is used for memory?"   # one answer in the terminal
 uvicorn pramana.api:app --port 8000        # web app API (+ the built frontend at http://localhost:8000)
 (cd web && npm ci && npm run build)        # build the React frontend once (Node 22+); `npm run dev` for live reload
-streamlit run app/ask.py                   # the older Streamlit version of the page (fallback)
-streamlit run app/app.py                   # knowledge-graph viewer (team)
+pip install -r requirements-viewer.txt && streamlit run app/app.py   # team knowledge-graph viewer (needs Neo4j)
 ```
 
 On Windows: `.venv\Scripts\activate` and `copy .env.example .env`.

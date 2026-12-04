@@ -7,6 +7,7 @@ Cautions come from a `cautions` tab when the sheet has one; until then from `dat
 """
 from __future__ import annotations
 
+import logging
 from functools import lru_cache
 
 import pandas as pd
@@ -14,6 +15,7 @@ import pandas as pd
 from .config import PROPOSED, SHEET, SYNONYM_CANDIDATES, Settings, get_settings
 
 CLAIM_TABS = ("synonyms", "prescriptions", "properties", "indications")
+log = logging.getLogger("pramana.graph")
 STATUS_RANK = {"accepted": 0, "edited": 1, "self_checked": 2, "draft": 3, "uncertain": 4, "legacy_unsourced": 5,
                "rejected": 9}
 
@@ -71,14 +73,19 @@ class SheetKB:
         return df[df["dravya_id"] == dravya_id].to_dict("records")
 
 
+ID_COL = {"synonyms": "syn_id", "prescriptions": "rx_id", "properties": "claim_id", "indications": "ind_id"}
+
+
 class Neo4jKB(SheetKB):
-    """Claims from AuraDB (loaded by pipeline/build_kb.py). Names, sources, synonym candidates and cautions
-    still come from the sheet/CSV, which are small and always present."""
+    """Claims and cautions from Neo4j (AuraDB), loaded by pipeline/build_kb.py. Herb names, source names and synonym
+    candidates still come from the sheet, which is small and always present."""
     name = "neo4j"
 
     QUERY = """
     MATCH (c:Claim)-[:OF_DRAVYA]->(d:Dravya {id: $d})
     OPTIONAL MATCH (c)-[:STATED_IN]->(v:Verse)
+    OPTIONAL MATCH (v)-[:IN_TEXT]->(t:Text)
+    OPTIONAL MATCH (c)-[:NAME]->(n:Name)
     OPTIONAL MATCH (c)-[:CLAIMS_VALUE]->(val)
     OPTIONAL MATCH (c)-[:OF_PART|USES_PART]->(pp:PlantPart)
     OPTIONAL MATCH (c)-[:IN_KALPANA|HAS_KALPANA]->(k:Kalpana)
@@ -86,54 +93,102 @@ class Neo4jKB(SheetKB):
     OPTIONAL MATCH (c)-[:TREATS]->(cond:Condition)
     OPTIONAL MATCH (c)-[:HAS_INDICATION]->(kv)
     OPTIONAL MATCH (c)-[:IN_FORMULATION]->(f:Formulation)
-    RETURN labels(c) AS labels, properties(c) AS c, v.source_id AS source_id, v.ref AS verse_ref,
+    RETURN labels(c) AS labels, properties(c) AS c,
+           coalesce(v.source_id, t.id, c.source_id) AS source_id, coalesce(v.ref, c.verse_ref) AS verse_ref,
            v.text_dev AS verse_dev, v.translation AS translation, val.type AS property_type, val.value AS value,
+           n.iast AS synonym_iast, n.dev AS synonym_dev,
            collect(DISTINCT pp.name) AS parts, k.name AS kalpana, a.name AS anupana, cond.name AS condition,
            collect(DISTINCT kv.value) AS effects, f.name AS formulation
+    """
+    CAUTIONS = """
+    MATCH (d:Dravya {id: $d})-[:HAS_CAUTION]->(c:CautionClaim)
+    OPTIONAL MATCH (c)-[:STATED_IN]->(v:Verse)
+    RETURN properties(c) AS c, coalesce(v.source_id, c.source_id) AS source_id,
+           coalesce(v.ref, c.verse_ref) AS verse_ref
     """
     TAB_OF = {"SynonymClaim": "synonyms", "Prescription": "prescriptions", "PropertyClaim": "properties",
               "IndicationClaim": "indications"}
 
-    def __init__(self, s: Settings, sheet=SHEET):
+    def __init__(self, s: Settings, sheet=SHEET, driver=None):
         super().__init__(sheet)
-        from neo4j import GraphDatabase
         self.db = s.neo4j_database
-        self.driver = GraphDatabase.driver(s.neo4j_uri, auth=(s.neo4j_user, s.neo4j_password))
-        self.driver.verify_connectivity()
+        if driver is None:
+            from neo4j import GraphDatabase
+            driver = GraphDatabase.driver(s.neo4j_uri, auth=(s.neo4j_user, s.neo4j_password))
+            driver.verify_connectivity()
+        self.driver = driver
         self._claims: dict[str, list[dict]] = {}
+
+    def close(self) -> None:
+        self.driver.close()
+
+    @classmethod
+    def row_from_record(cls, r, dravya_id: str) -> dict | None:
+        """One query record -> a row with the sheet's column names (None for labels this reader does not use)."""
+        tab = next((cls.TAB_OF[l] for l in r["labels"] if l in cls.TAB_OF), None)
+        if not tab:
+            return None
+        c = dict(r["c"])
+        row = {**c, "_tab": tab, "dravya_id": dravya_id, ID_COL[tab]: c.get("id", ""),
+               "source_id": r["source_id"] or "", "verse_ref": r["verse_ref"] or "",
+               "verse_dev": r["verse_dev"] or "", "translation": r["translation"] or "",
+               "property_type": r["property_type"] or c.get("property_type", ""),
+               "value": r["value"] or c.get("value", ""), "synonym_iast": r["synonym_iast"] or "",
+               "synonym_dev": r["synonym_dev"] or "", "plant_part": ", ".join(r["parts"]),
+               "plant_parts": ", ".join(r["parts"]), "kalpana": r["kalpana"] or "",
+               "context_kalpana": r["kalpana"] or "", "anupana": r["anupana"] or "",
+               "condition": r["condition"] or "", "indications": ", ".join(r["effects"]),
+               "formulation": r["formulation"] or "", "faculty_affected": c.get("faculty", "")}
+        return {k: ("" if v is None else v) for k, v in row.items()}
 
     def _all(self, dravya_id: str) -> list[dict]:
         if dravya_id not in self._claims:
             recs, _, _ = self.driver.execute_query(self.QUERY, d=dravya_id, database_=self.db)
-            out = []
-            for r in recs:
-                tab = next((self.TAB_OF[l] for l in r["labels"] if l in self.TAB_OF), None)
-                if not tab:
-                    continue
-                c = dict(r["c"])
-                row = {**c, "_tab": tab, "dravya_id": dravya_id, "source_id": r["source_id"] or "",
-                       "verse_ref": r["verse_ref"] or "", "verse_dev": r["verse_dev"] or "",
-                       "translation": r["translation"] or "", "property_type": r["property_type"] or "",
-                       "value": r["value"] or "", "plant_part": ", ".join(r["parts"]),
-                       "plant_parts": ", ".join(r["parts"]), "kalpana": r["kalpana"] or "",
-                       "context_kalpana": r["kalpana"] or "", "anupana": r["anupana"] or "",
-                       "condition": r["condition"] or "", "indications": ", ".join(r["effects"]),
-                       "formulation": r["formulation"] or "", "faculty_affected": c.get("faculty", "")}
-                out.append({k: ("" if v is None else v) for k, v in row.items()})
-            self._claims[dravya_id] = out
+            self._claims[dravya_id] = [row for r in recs if (row := self.row_from_record(r, dravya_id))]
         return self._claims[dravya_id]
 
     def rows(self, tab: str, dravya_id: str, include_rejected: bool = False) -> list[dict]:
         return [r for r in self._all(dravya_id)
                 if r["_tab"] == tab and (include_rejected or r.get("status") != "rejected")]
 
+    def cautions(self, dravya_id: str) -> list[dict]:
+        """Cautions from the graph; the sheet/CSV ones while the graph has none (no `cautions` tab loaded yet)."""
+        recs, _, _ = self.driver.execute_query(self.CAUTIONS, d=dravya_id, database_=self.db)
+        rows = [{**dict(r["c"]), "caution_id": r["c"].get("id", ""), "dravya_id": dravya_id,
+                 "source_id": r["source_id"] or "", "verse_ref": r["verse_ref"] or ""} for r in recs]
+        rows = [r for r in rows if r.get("status") != "rejected"]
+        return rows or super().cautions(dravya_id)
+
+
+# Which knowledge base answered, and why: shown by the API and the web app ("Facts: Neo4j" / "spreadsheet").
+KB_STATUS: dict[str, str] = {"backend": "", "reason": ""}
+
 
 @lru_cache(maxsize=1)
 def get_kb() -> SheetKB:
+    """PRAMANA_KB=auto: Neo4j when configured, else the sheet (the reason is recorded, never silent);
+    neo4j: Neo4j or an error; sheet: always the sheet."""
     s = get_settings()
+    if s.kb not in ("auto", "neo4j", "sheet"):
+        raise ValueError(f"PRAMANA_KB must be auto, neo4j or sheet, not {s.kb!r}")
+    if s.kb == "neo4j" and not s.use_graph:
+        raise RuntimeError("PRAMANA_KB=neo4j but NEO4J_URI / NEO4J_PASSWORD are not set")
     if s.use_graph:
         try:
-            return Neo4jKB(s)
-        except Exception as e:  # noqa: BLE001 - fall back so the app still answers
-            print(f"[pramana] Neo4j unavailable ({e}); using the data sheet instead", flush=True)
+            kb = Neo4jKB(s)
+            KB_STATUS.update(backend="neo4j", reason=f"connected to {s.neo4j_uri.split('@')[-1]}")
+            return kb
+        except Exception as e:  # noqa: BLE001 - in auto mode fall back so the app still answers
+            if s.kb == "neo4j":
+                raise RuntimeError(f"PRAMANA_KB=neo4j but Neo4j is unreachable: {e}") from e
+            log.warning("Neo4j unavailable (%s); using the data sheet instead", e)
+            KB_STATUS.update(backend="sheet", reason=f"Neo4j unreachable: {type(e).__name__}")
+            return SheetKB()
+    KB_STATUS.update(backend="sheet", reason="PRAMANA_KB=sheet" if s.kb == "sheet" else "Neo4j not configured")
     return SheetKB()
+
+
+def kb_status() -> dict[str, str]:
+    """Backend + reason, opening the knowledge base first if nothing has asked for it yet."""
+    get_kb()
+    return dict(KB_STATUS)

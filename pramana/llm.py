@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import re
 import time
@@ -19,6 +20,8 @@ import urllib.request
 from functools import lru_cache
 
 from .config import Settings, get_settings
+
+log = logging.getLogger("pramana.llm")
 
 
 def estimate_tokens(text: str) -> int:
@@ -96,7 +99,10 @@ def format_ayurparam(prompt: str, system: str | None = None) -> str:
     nl = "\n"
     body = nl.join(line for line in prompt.splitlines() if not line.startswith("TASK:")).strip()
     if "<context>" in body and "<assistant>" in body:
-        return body.replace("<context>", "<context> " + system + nl, 1) if system else body
+        if not system:
+            return body
+        tag = "<context> " if "<context> " in body else "<context>"
+        return body.replace(tag, "<context> " + system + nl, 1)
     sys_part = system + nl if system else ""
     return f"<user> {sys_part}{body} <assistant>"
 
@@ -166,13 +172,42 @@ class LocalLLM(LLM):
         kw = dict(max_new_tokens=max_new, do_sample=False, repetition_penalty=1.1,
                   eos_token_id=self.tok.eos_token_id, pad_token_id=self.tok.pad_token_id or self.tok.eos_token_id)
         with self._torch.no_grad():
-            try:
-                out = self.model.generate(**inputs, **kw)
-            except (TypeError, AttributeError, RuntimeError):
-                out = self.model.generate(**inputs, **kw, use_cache=False)   # the card's example disables the cache
+            out = None
+            if getattr(self, "_cache_ok", True):
+                try:
+                    out = self.model.generate(**inputs, **kw)
+                except (TypeError, AttributeError):
+                    # AyurParam's own code breaks with the KV cache on transformers 4.57 (HPC, 3 Dec 2026)
+                    log.warning("generate() with the KV cache failed; using the lean no-cache loop from now on")
+                    self._cache_ok = False
+            if out is None:
+                out = self._greedy_no_cache(inputs["input_ids"], max_new, kw["repetition_penalty"])
         with self._tok_lock:
             reply = self.tok.decode(out[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)
         return clean_reply(reply)
+
+    def _greedy_no_cache(self, ids, max_new: int, penalty: float):
+        """Greedy decoding without the KV cache, as generate(use_cache=False) would do, but computing the
+        vocabulary logits for the LAST position only. generate() builds fp32 logits for every position at every
+        step (256k vocabulary x ~1,300 tokens = 1.3 GB+), which ran the shared 20 GB MIG slice out of memory."""
+        torch = self._torch
+        body = getattr(self.model, "model", None)
+        head = getattr(self.model, "lm_head", None)
+        if body is None or head is None:   # not the expected layout: fall back to transformers
+            return self.model.generate(input_ids=ids, max_new_tokens=max_new, do_sample=False, use_cache=False,
+                                       repetition_penalty=penalty, eos_token_id=self.tok.eos_token_id,
+                                       pad_token_id=self.tok.pad_token_id or self.tok.eos_token_id)
+        eos = self.tok.eos_token_id
+        for _ in range(max_new):
+            hidden = body(input_ids=ids, use_cache=False)[0][:, -1, :]
+            logits = head(hidden).float()
+            seen = logits.gather(1, ids)                                   # repetition penalty, as transformers
+            logits.scatter_(1, ids, torch.where(seen < 0, seen * penalty, seen / penalty))
+            nxt = logits.argmax(dim=-1, keepdim=True)
+            ids = torch.cat([ids, nxt], dim=1)
+            if eos is not None and int(nxt) == eos:
+                break
+        return ids
 
     def _fit_context(self, inputs, max_new: int, min_new: int = 32):
         """Last guard: prompt + answer must fit AyurParam's context. Callers trim evidence first (prompts.py), so

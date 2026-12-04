@@ -61,7 +61,7 @@ and where the texts disagree.
 | D3 | Unsupported sentences are **moved to a labelled "Unverified" section**, not deleted. | User decision |
 | D4 | **Safety guardrails stay** (7, §5.3). Pramāṇa answers treatment questions from the texts but **never gives a personal dose, never diagnoses**, never claims more than the sources. | Proposal template and problem statement require guardrails (they were briefly removed, then re-added by the team) |
 | D5 | Languages: **English + Hindi**; Sanskrit terms in IAST or Devanagari. Malayalam is future work. | User decision |
-| D6 | Hosting: **free for now** — Hugging Face Spaces free CPU (Streamlit) with **precomputed answers** for the demo questions; optional Colab T4 GPU worker for live sessions. Paid GPU to be **discussed after selection** (now). | User decision |
+| D6 | Hosting: **free for now** — Hugging Face Spaces free CPU (Docker: React web app + FastAPI; was Streamlit until 29 Nov) with **precomputed answers** for the demo questions; optional Colab T4 GPU worker for live sessions. Paid GPU to be **discussed after selection** (now). | User decision |
 | D7 | Graph database: **Neo4j AuraDB Free**, credentials only in `.env` / Space secrets. | User decision |
 | D8 | Roles by function (E1, E2, E3, BAMS scholar); names to be filled in. | User decision |
 | D9 | The plan covers the **competition only**; the IKS research project continues separately. | User decision |

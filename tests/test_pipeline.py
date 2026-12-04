@@ -41,9 +41,13 @@ def _ev():
                      translation="Guḍūcī juice; these are medhya rasāyanas", facts=["form (kalpanā): svarasa"])]
 
 
-def test_uncited_sentence_is_unverified():
+def test_uncited_sentence_is_matched_by_the_verifier():
+    # AyurParam rarely writes [E#] (HPC, 3 Dec 2026): a supported sentence gets its source from the verifier,
+    # labelled as such; an unsupported one stays Unverified
     v, u = verify.check("Guḍūcī juice is a medhya rasāyana.", _ev())
-    assert not v and u[0].reason == "no citation"
+    assert not u and v[0].citations == ["E1"] and v[0].cited_by == "verifier"
+    v, u = verify.check("Guḍūcī cures every disease of the heart.", _ev())
+    assert not v and u[0].reason.startswith("no citation")
 
 
 def test_cited_supported_sentence_is_verified():

@@ -1,14 +1,20 @@
 """Medhya Rasāyana Knowledge Base – viewer for the team and VARI experts.
 
-    streamlit run app/app.py
+    pip install -r requirements-viewer.txt && streamlit run app/app.py
 
-Reads from Neo4j (same NEO4J_* environment variables as pipeline/build_kb.py).
+Reads from Neo4j with the same settings as the app and pipeline/build_kb.py (NEO4J_* in `.env` or the environment).
 """
-import os
+import sys
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 from neo4j import GraphDatabase
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from pramana.config import get_settings  # noqa: E402 - reads .env, same settings as the app
+
+S = get_settings()
 
 st.set_page_config(page_title="Medhya Rasāyana KB", page_icon="🌿", layout="wide")
 
@@ -24,10 +30,7 @@ PROPERTY_LABEL = {"rasa": "Rasa", "guna": "Guṇa", "virya": "Vīrya", "vipaka":
 
 @st.cache_resource
 def get_driver():
-    uri = os.environ.get("NEO4J_URI", "bolt://localhost:7687")
-    user = os.environ.get("NEO4J_USER", "neo4j")
-    pwd = os.environ.get("NEO4J_PASSWORD", "")
-    driver = GraphDatabase.driver(uri, auth=(user, pwd))
+    driver = GraphDatabase.driver(S.neo4j_uri or "bolt://localhost:7687", auth=(S.neo4j_user, S.neo4j_password))
     driver.verify_connectivity()
     return driver
 
@@ -35,7 +38,7 @@ def get_driver():
 @st.cache_data(ttl=60)
 def q(query, **params):
     records, _, _ = get_driver().execute_query(
-        query, database_=os.environ.get("NEO4J_DATABASE", "neo4j"), **params)
+        query, database_=S.neo4j_database, **params)
     df = pd.DataFrame([r.data() for r in records])
     # Neo4j nulls -> empty strings, so missing values display as blank, not 'nan'
     return df.astype(object).where(df.notna(), "") if not df.empty else df
@@ -63,7 +66,7 @@ with st.sidebar:
     if st.button("🔄 Reload data"):
         st.cache_data.clear()
         st.rerun()
-    counts = q("MATCH (c:Claim) RETURN c.status AS status, count(*) AS n ORDER BY n DESC")
+    counts = q("MATCH (c:Claim) WHERE NOT c:CautionClaim RETURN c.status AS status, count(*) AS n ORDER BY n DESC")
     if not counts.empty:
         st.subheader("Facts by status")
         st.dataframe(counts.assign(status=counts["status"].map(badge)), hide_index=True)
@@ -75,9 +78,9 @@ if dravyas.empty:
     st.stop()
 label_of = {r.id: f"{r.iast} ({r.dev})" for r in dravyas.itertuples()}
 
-tab_herb, tab_cmp, tab_verse, tab_issues, tab_ind, tab_graph = st.tabs(
+tab_herb, tab_cmp, tab_verse, tab_issues, tab_ind, tab_caution, tab_graph = st.tabs(
     ["🌱 Herb card", "⚖️ Compare prescriptions", "📜 Verses", "🔍 Disagreements & gaps",
-     "🧠 Indications", "🕸️ Graph"])
+     "🧠 Indications", "⚠️ Cautions", "🕸️ Graph"])
 
 # ------------------------------------------------------------------- herb card
 with tab_herb:
@@ -254,6 +257,18 @@ with tab_ind:
         view = ind[ind["herb"].isin(herbs)] if herbs else ind
         st.dataframe(view.assign(status=view["status"].map(badge)), hide_index=True)
         st.caption(f"{len(view)} facts · ⚠️ rows come from the earlier relationship table and still need a verse.")
+
+# ------------------------------------------------------------------ cautions
+with tab_caution:
+    st.markdown("#### Cautions shown with every answer about the herb")
+    ca = q("MATCH (d:Dravya)-[:HAS_CAUTION]->(c:CautionClaim) "
+           "RETURN d.name_iast AS herb, c.population AS population, c.caution AS caution, c.kind AS kind, "
+           "c.citation AS citation, c.source_id AS source, c.verse_ref AS verse, c.status AS status ORDER BY herb")
+    if ca.empty:
+        st.info("No cautions in the graph yet. Add a `cautions` tab to the sheet and reload with "
+                "`python pipeline/build_kb.py`; until then the app uses data/proposed/*cautions*.csv.")
+    else:
+        st.dataframe(ca.assign(status=ca["status"].map(badge)), hide_index=True)
 
 # --------------------------------------------------------------------- graph
 with tab_graph:

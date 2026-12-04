@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { weakest } from '../labels'
+import { factsLabel, weakest } from '../labels'
 import type { Answer, Evidence, Sentence } from '../types'
 import { Chip, StatusBadge } from './Badge'
 import { EvidenceCard } from './EvidenceCard'
@@ -33,6 +33,7 @@ export function AnswerView({ a, disclaimer }: { a: Answer; disclaimer: string })
         <div className="meta">
           <Chip>{src}</Chip>
           <Chip>Verifier: {a.verify_mode}</Chip>
+          {a.facts_backend && <Chip>{factsLabel(a.facts_backend)}</Chip>}
           {a.evidence.length > 0 && review && <StatusBadge status={review} />}
         </div>
       </header>
@@ -220,12 +221,18 @@ function Cites({ s, ev, onCite }: { s: Sentence; ev: Record<string, Evidence>; o
         return (
           <button
             key={c}
-            className="cite"
-            title={e ? `${e.source_name} · ${e.ref}` : 'citation not in the evidence list'}
+            className={s.cited_by === 'verifier' ? 'cite matched' : 'cite'}
+            title={
+              e
+                ? `${e.source_name} · ${e.ref}` +
+                  (s.cited_by === 'verifier' ? ' · source matched by the verifier, not cited by the model' : '')
+                : 'citation not in the evidence list'
+            }
             onClick={() => e && onCite(c)}
             disabled={!e}
           >
             {c}
+            {s.cited_by === 'verifier' && <span aria-hidden>*</span>}
           </button>
         )
       })}
@@ -248,6 +255,11 @@ function AnswerPanel(props: { a: Answer; ev: Record<string, Evidence>; onCite: (
               {s.dose_label && <span className="dose">Classical reference, not a prescription.</span>}
             </p>
           ))}
+          {a.verified.some((s) => s.cited_by === 'verifier') && (
+            <p className="matched-note">
+              * AyurParam gave no evidence number here; the verifier matched the sentence to the source shown.
+            </p>
+          )}
         </div>
       ) : (
         <div className="alert info">

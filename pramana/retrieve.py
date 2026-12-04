@@ -12,7 +12,7 @@ from .graph import STATUS_RANK, get_kb, weakest
 from .index import get_embedder, get_index
 from .schema import Disagreement, Evidence
 from .synonyms import Query
-from .textutil import dev_to_iast, fold, folded_content, has_devanagari
+from .textutil import dev_to_iast, fold, folded_content, has_devanagari, iast_to_dev
 
 TAB_FACT = {
     "properties": lambda r: f"{r['property_type']}: {r['value']}"
@@ -88,7 +88,7 @@ def _verse_hits(q: Query, k: int) -> list[Evidence]:
         hits = [(d, sc + 20.0) for d, sc in extra[:2]] + hits   # keep them in the evidence
     names = get_kb().sources()
     return [Evidence(eid="", kind="verse", source_id=d.source, source_name=names.get(d.source, d.source),
-                     ref=d.ref, text_iast=d.text, status="text",
+                     ref=d.ref, text_iast=d.text, text_dev=iast_to_dev(d.text), status="text",
                      note="commentary (Āyurvedadīpikā)" if d.origin == "commentary" else f"from the {d.origin} text index",
                      score=round(s / 4, 3)) for d, s in hits]
 

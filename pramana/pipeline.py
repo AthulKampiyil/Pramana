@@ -14,6 +14,7 @@ import time
 
 from . import retrieve, safety, synonyms, verify
 from .config import get_settings
+from .graph import kb_status
 from .llm import LLM, get_llm
 from .prompts import SYSTEM, fit_answer_prompt, fit_question, plain_prompt
 from .schema import Answer
@@ -30,7 +31,8 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
         mode = "overlap"
     t = {}
     t0 = time.time()
-    a = Answer(question=question.strip(), backend=llm.name, verify_mode=mode, disclaimer=safety.disclaimer())
+    a = Answer(question=question.strip(), backend=llm.name, verify_mode=mode, disclaimer=safety.disclaimer(),
+               facts_backend=kb_status()["backend"])
 
     from .textutil import has_devanagari
     lang = "hi" if has_devanagari(question) else "en"
