@@ -1,7 +1,7 @@
 # Status: what works, what is only coded, what is left
 
-Updated 6 Dec 2026. Branches: `main` (3 Dec work), `feat/compact-evidence-verifier-guard` (4 Dec: compact evidence,
-stricter verifier; pushed, not merged), `feat/phase6-7-local` (6 Dec: warm-up, tidy-up; local only).
+Updated 6 Dec 2026. Branch: `main` holds all work (3 Dec; 4 Dec compact evidence and stricter verifier; 6 Dec warm-up,
+tidy-up and Hindi via English). The feature branches were merged and deleted on 6 Dec.
 Detailed notes: `docs/session_notes_2026-12-03.md`.
 
 Three honest labels are used below:
@@ -20,7 +20,7 @@ database); `build_kb.py --check` 0 errors; `npm run build` and `oxlint` OK.
 | Grounded answers with compact evidence | **Demonstrated** (5 demos) | 4 Dec: 8 verified / 7 unverified sentences, against 3 / 27 with the full evidence; 7–62 s per answer |
 | Verifier negation and echo guards | **Not verified** on the HPC | in `verify.py` and tested locally; replaying the 4 Dec answers gives about 2 verified sentences. Copy `verify.py` to the HPC |
 | AyurParam writing `[E#]` tags itself | **Does not happen** | no prompt tried made it cite; the verifier matches sources instead (labelled `*` in the app) |
-| Hindi answers | **Not verified**: cannot be checked | the overlap verifier cannot match Hindi to English/IAST evidence. Decision pending: answer in English then translate, or a word list |
+| Hindi answers | **Coded, not run on the real model** | decided 6 Dec: AyurParam answers in English, the verifier checks the English, then each sentence is translated (`pramana/translate.py`, `PRAMANA_HINDI=translate`). The English that was checked is shown under each Hindi sentence. The translation itself is not checked against the sources; it is rejected (English shown) if it adds a number, a negation or restriction, or is not Hindi. Mock-tested only |
 | Safety guardrails (emergency, special groups, no personal dose, cautions) | **Not verified** on the real model | from `safety.py`, independent of the model; 21/21 red-team warnings with the mock backend |
 | Start-up warm-up (index, facts, retriever caches) | **Not verified** on the HPC | removes the cold first-question cost (about 3 s on the laptop; 6.8 s of retrieval on the HPC). The API warms in the background at start-up; `/api/health` reports `ready` |
 | Facts from Neo4j (AuraDB) | **Not connected** | code fixed (Phase 3) and tested with a fake driver; needs AuraDB Free and `NEO4J_*` in `.env`. The sheet is used meanwhile (same facts) |
@@ -35,8 +35,7 @@ database); `build_kb.py --check` 0 errors; `npm run build` and `oxlint` OK.
 
 | Who | What |
 |---|---|
-| Team leader | Decide: merge `feat/compact-evidence-verifier-guard` (and then `feat/phase6-7-local`) into `main` |
-| Team leader | Decide how Hindi answers are verified |
+| HPC | Run a few Hindi questions on the real model: does AyurParam translate faithfully? A Hindi speaker checks the translations and the fixed "not found" wording in `translate.py` |
 | Team leader | Create AuraDB Free; put `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`, `NEO4J_DATABASE` in the laptop's `.env` (Phase 4) |
 | HPC (team leader + agent) | Copy `verify.py`, `pipeline.py`, `cache.py`, `api.py` to `~/Pramana`; build the demo cache; get the file off the HPC (portal download or a push with your own token) |
 | BAMS lead | Review the cached answers, then the evaluation CSVs |

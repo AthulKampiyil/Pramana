@@ -1,7 +1,10 @@
 """answer(question) -> Answer: the whole Pramāṇa flow (PLAN.md §3.1).
 
     safety.check_input -> synonyms.parse -> retrieve.search -> AyurParam answer -> verify.check
-    -> safety cautions + dose labels + disclaimer
+    -> (Hindi question: translate.to_hindi) -> safety cautions + dose labels + disclaimer
+
+Hindi questions (PRAMANA_HINDI=translate, the default): the answer is written and verified in English, then each
+sentence is translated; the verifier works on English words, so a Hindi answer could not be checked directly.
 
     python -m pramana.pipeline "Which form of Guḍūcī is used for memory?"
 """
@@ -12,7 +15,7 @@ import json
 import sys
 import time
 
-from . import retrieve, safety, synonyms, verify
+from . import retrieve, safety, synonyms, translate, verify
 from .config import get_settings
 from .graph import kb_status
 from .llm import LLM, get_llm
@@ -47,6 +50,10 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
 
     q = synonyms.parse(question)
     a.language, a.herb = q.language, q.herb
+    translate_hi = q.language == "hi" and s.hindi != "direct"
+    if q.language == "hi":
+        a.hindi_mode = "translate" if translate_hi else "direct"
+    answer_language = "en" if translate_hi else q.language
     t1 = time.time()
     k = top_k or s.top_k
     if s.evidence_style == "compact":   # retrieve only k items, so the retriever's fact/verse mix still applies
@@ -60,7 +67,7 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
     prompt = ""
     if evidence:
         count = lambda p: llm.count_tokens(p, system=SYSTEM)  # noqa: E731
-        prompt, evidence, a.budget = fit_answer_prompt(question, evidence, q.language, count, s.prompt_budget,
+        prompt, evidence, a.budget = fit_answer_prompt(question, evidence, answer_language, count, s.prompt_budget,
                                                        s.evidence_style, s.compact_k, s.compact_chars)
         a.budget["exact"] = llm.exact_tokens
     a.evidence = evidence
@@ -77,6 +84,11 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
     a.not_found = not a.evidence or (not any(x.citations for x in a.verified) and
                                      any("not found" in x.text.lower() for x in a.verified))
     t["verify"] = time.time() - t3
+
+    if translate_hi:   # a "not found" sentence gets fixed Hindi wording, without a model call
+        t5 = time.time()
+        translate.to_hindi(a.verified + a.unverified, llm, s.max_new_tokens)
+        t["translate"] = time.time() - t5
 
     if include_plain:
         t4 = time.time()

@@ -63,6 +63,7 @@ class Settings:
     neo4j_password: str = ""
     neo4j_database: str = "neo4j"
     kb: str = "auto"                     # auto (Neo4j if configured, else sheet) | neo4j (fail if unreachable) | sheet
+    hindi: str = "translate"             # translate (answer + verify in English, then translate) | direct (answer in Hindi)
     extra: dict = field(default_factory=dict)
 
     @property
@@ -103,6 +104,7 @@ def get_settings(**overrides) -> Settings:
         neo4j_password=e("NEO4J_PASSWORD", ""),
         neo4j_database=e("NEO4J_DATABASE", "neo4j"),
         kb=e("PRAMANA_KB", "auto").lower(),
+        hindi=e("PRAMANA_HINDI", "translate").lower(),
     )
     for k, v in overrides.items():
         setattr(s, k, v)

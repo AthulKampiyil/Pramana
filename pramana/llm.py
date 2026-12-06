@@ -72,6 +72,9 @@ class MockLLM(LLM):
             return "YES" if "SUPPORTED-HINT: yes" in prompt else "NO"
         if task == "safety":
             return "NONE"
+        if task == "translate":   # the mock cannot translate: it returns the English, which translate.py then keeps
+            m = re.search(r"Sentence:\s*(.*?)\s*<assistant>", prompt, re.S)
+            return m.group(1) if m else ""
         return "[mock backend] AyurParam is not loaded, so no plain answer was generated."
 
     @staticmethod

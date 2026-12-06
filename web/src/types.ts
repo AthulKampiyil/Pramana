@@ -24,6 +24,8 @@ export interface Sentence {
   reason: string
   dose_label: boolean
   cited_by?: string
+  text_en?: string
+  translation_note?: string
 }
 
 export interface Warning {
@@ -58,6 +60,7 @@ export interface Answer {
   backend: string
   facts_backend?: string
   verify_mode: string
+  hindi_mode?: string
   timings: Record<string, number>
   from_cache: boolean
   built_with: string

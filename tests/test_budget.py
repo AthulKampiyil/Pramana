@@ -160,6 +160,8 @@ def test_remote_falls_back_to_estimate_for_an_old_worker():
 
     class Old(BaseHTTPRequestHandler):
         def do_POST(self):  # noqa: N802 - an old worker: /generate only
+            # read the body first: replying while the client still sends it aborts the connection on Windows
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
             self.send_response(404)
             self.end_headers()
 

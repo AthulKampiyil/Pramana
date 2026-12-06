@@ -689,6 +689,12 @@ details[open] > summary::before {
   font-style: italic;
   color: var(--rose);
 }
+.en-checked {
+  display: block;
+  font-family: var(--sans);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
 .empty {
   color: var(--muted);
   font-style: italic;

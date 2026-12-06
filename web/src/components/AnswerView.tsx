@@ -253,8 +253,15 @@ function AnswerPanel(props: { a: Answer; ev: Record<string, Evidence>; onCite: (
               {s.text}
               <Cites s={s} ev={ev} onCite={onCite} />
               {s.dose_label && <span className="dose">Classical reference, not a prescription.</span>}
+              <English s={s} />
             </p>
           ))}
+          {a.hindi_mode === 'translate' && (
+            <p className="matched-note" lang="en">
+              Checked in English, then translated to Hindi by AyurParam. The English that was checked is shown
+              under each sentence; the Hindi translation itself is not checked against the sources.
+            </p>
+          )}
           {a.verified.some((s) => s.cited_by === 'verifier') && (
             <p className="matched-note">
               * AyurParam gave no evidence number here; the verifier matched the sentence to the source shown.
@@ -282,12 +289,24 @@ function AnswerPanel(props: { a: Answer; ev: Record<string, Evidence>; onCite: (
             <p key={i} className="sent">
               {s.text}
               <Cites s={s} ev={ev} onCite={onCite} />
+              <English s={s} />
               <span className="why">{s.reason}</span>
             </p>
           ))}
         </details>
       )}
     </>
+  )
+}
+
+/** Hindi answers: the English sentence that was actually verified, or why the translation was not shown. */
+function English({ s }: { s: Sentence }) {
+  if (s.translation_note) return <span className="why" lang="en">{s.translation_note}</span>
+  if (!s.text_en || s.text_en === s.text) return null
+  return (
+    <span className="en-checked" lang="en">
+      Checked in English: {s.text_en}
+    </span>
   )
 }
 

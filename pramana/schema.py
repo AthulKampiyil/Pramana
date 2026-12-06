@@ -39,6 +39,10 @@ class Sentence:
     reason: str = ""
     dose_label: bool = False
     cited_by: str = ""        # model (AyurParam wrote the [E#]) | verifier (matched by word overlap) | "" none
+    # Hindi questions (PRAMANA_HINDI=translate): `text_en` is the English sentence that was verified, `text` its
+    # Hindi translation; when the translation fails its checks, `text` stays English and `translation_note` says why.
+    text_en: str = ""
+    translation_note: str = ""
 
 
 @dataclass
@@ -76,6 +80,7 @@ class Answer:
     backend: str = ""
     facts_backend: str = ""          # where the knowledge-base facts came from: neo4j | sheet
     verify_mode: str = ""
+    hindi_mode: str = ""             # Hindi questions: translate (answer + verify in English, then translate) | direct
     timings: dict[str, float] = field(default_factory=dict)
     from_cache: bool = False
     # 2,048-token budget (PLAN §3.4.4): prompt_tokens, limit, evidence_in / evidence_kept, dropped E-ids,

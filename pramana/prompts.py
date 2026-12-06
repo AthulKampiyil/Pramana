@@ -44,6 +44,12 @@ chronic illness, current medicines, dose request. Answer with a comma-separated 
 
 PLAIN_TEMPLATE = "{question}"
 
+# Hindi questions (decision 6 Dec 2026): the answer is written and verified in English, then each sentence is
+# translated. Not yet tested on the real AyurParam.
+TRANSLATE_TEMPLATE = """TASK: translate
+<user> Translate this English sentence into Hindi (Devanagari script). Keep Sanskrit terms as they are. Do not add, remove or explain anything. Write only the Hindi sentence.
+Sentence: {sentence} <assistant>"""
+
 
 def _cut(text: str, n: int) -> str:
     """At most n characters, cut at a word boundary, marked with … when shortened."""
@@ -88,6 +94,10 @@ def support_prompt(sentence: str, evs: list[Evidence], max_chars: int = 700,
 
 def safety_prompt(question: str) -> str:
     return SAFETY_TEMPLATE.format(question=question)
+
+
+def translate_prompt(sentence: str) -> str:
+    return TRANSLATE_TEMPLATE.format(sentence=sentence)
 
 
 def plain_prompt(question: str) -> str:
