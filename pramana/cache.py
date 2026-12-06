@@ -55,8 +55,9 @@ def lookup(question: str, path: Path = CACHE_FILE) -> Answer | None:
 
 def build(out: Path = CACHE_FILE, plain: bool = True) -> list[Answer]:
     from .llm import get_llm
-    from .pipeline import answer
+    from .pipeline import answer, warm_up
     llm = get_llm()
+    print(f"warm-up (index, facts, retriever caches): {warm_up()}s", flush=True)
     answers = []
     t0 = time.time()
     for item in demo_questions():

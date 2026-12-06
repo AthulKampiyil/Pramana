@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -29,8 +30,6 @@ WEB_DIST = Path(os.environ.get("PRAMANA_WEB_DIST", ROOT / "web" / "dist"))
 MAX_QUESTION_CHARS = 500
 CREDITS = ["AyurParam (BharatGen)", "Vaidyaratnam Ayurveda Research Institute (VARI)", "SARIT", "GRETIL",
            "e-Nighantu (NIIMH, CCRAS)", "NAMASTE (Ministry of Ayush)", "WHO IST Ayurveda"]
-
-app = FastAPI(title="Pramāṇa API", docs_url="/api/docs", openapi_url="/api/openapi.json")
 
 _engine = None
 _engine_lock = threading.Lock()   # build the index / load the model once
@@ -53,6 +52,30 @@ def engine():
     return _engine
 
 
+def _warm() -> None:
+    """Background start-up: index, facts and retriever caches first (seconds), then the model (minutes on CPU).
+    Without this the first live question pays the whole cold start (6.8 s of retrieval on the HPC)."""
+    from .pipeline import warm_up
+    secs = warm_up()
+    print(f"[pramana] index and facts warm in {secs}s; loading the model", flush=True)
+    engine()
+    _ready.set()
+    print("[pramana] ready", flush=True)
+
+
+_ready = threading.Event()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    if os.environ.get("PRAMANA_WARMUP", "1") == "1":
+        threading.Thread(target=_warm, name="pramana-warmup", daemon=True).start()
+    yield
+
+
+app = FastAPI(title="Pramāṇa API", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan)
+
+
 def cached() -> tuple[dict, dict]:
     global _cache
     if _cache is None:
@@ -67,7 +90,8 @@ class AskRequest(BaseModel):
 @app.get("/api/health")
 def health():
     kb = kb_status()
-    return {"ok": True, "backend": get_settings().llm, "facts": kb["backend"], "facts_reason": kb["reason"]}
+    return {"ok": True, "backend": get_settings().llm, "facts": kb["backend"], "facts_reason": kb["reason"],
+            "ready": _ready.is_set() or _engine is not None}
 
 
 @app.get("/api/meta")

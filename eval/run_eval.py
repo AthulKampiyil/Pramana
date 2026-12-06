@@ -107,6 +107,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
 
     llm = get_llm()
+    from pramana.pipeline import warm_up
+    print(f"warm-up (index, facts, retriever caches): {warm_up()}s, not counted in latency", flush=True)
     qs = load_questions(a.questions, a.set)
     run = RESULTS / f"{datetime.now():%Y%m%d-%H%M}-{llm.name}"
     run.mkdir(parents=True, exist_ok=True)

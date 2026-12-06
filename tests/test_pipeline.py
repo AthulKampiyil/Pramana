@@ -205,3 +205,10 @@ def test_vehicle_and_season_gaps_are_stated():
     assert "season" in gaps and "no seasonal rule" in gaps["season"].text
     b = answer("Which form of Guḍūcī is used for memory?", llm=MockLLM())
     assert not [w for w in b.warnings if w.kind == "gap"]
+
+
+def test_warm_up_never_uses_the_real_model(monkeypatch):
+    from pramana import llm as llm_mod
+    from pramana.pipeline import warm_up
+    monkeypatch.setattr(llm_mod, "get_llm", lambda *a, **k: (_ for _ in ()).throw(AssertionError("model used")))
+    assert warm_up() > 0

@@ -1,5 +1,6 @@
 """Web API (pramana/api.py) with the mock backend."""
 import os
+import threading
 
 os.environ.setdefault("PRAMANA_LLM", "mock")
 
@@ -39,3 +40,28 @@ def test_answer_cites_evidence():
     eids = {e["eid"] for e in a["evidence"]}
     for s in a["verified"]:
         assert set(s["citations"]) <= eids
+
+
+def test_health_reports_readiness():
+    assert "ready" in client.get("/api/health").json()
+
+
+def test_startup_warm_up_runs_in_background(monkeypatch):
+    calls = []
+    monkeypatch.setenv("PRAMANA_WARMUP", "1")
+    monkeypatch.setattr(api, "_warm", lambda: calls.append("warm"))
+    with TestClient(api.app) as c:          # the context manager runs the lifespan (start-up)
+        assert c.get("/api/health").status_code == 200
+    for t in threading.enumerate():
+        if t.name == "pramana-warmup":
+            t.join(timeout=5)
+    assert calls == ["warm"]
+
+
+def test_warm_up_can_be_switched_off(monkeypatch):
+    calls = []
+    monkeypatch.setenv("PRAMANA_WARMUP", "0")
+    monkeypatch.setattr(api, "_warm", lambda: calls.append("warm"))
+    with TestClient(api.app):
+        pass
+    assert calls == []

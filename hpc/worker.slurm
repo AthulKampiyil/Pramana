@@ -5,7 +5,8 @@
 #SBATCH --mem=32G
 #SBATCH --time=04:00:00
 #SBATCH --output=logs/worker-%j.out
-## edit for your cluster:  #SBATCH --partition=gpu   #SBATCH --account=<project>
+## PLACEHOLDERS - edit for your cluster before sbatch: the partition and account names are not known yet
+## (IIIT Kottayam HPC: ask the admin). Example:  #SBATCH --partition=gpu   #SBATCH --account=<project>
 
 # AyurParam over HTTP for live sessions. Reach it with an SSH tunnel (hpc/README.md §3).
 set -euo pipefail

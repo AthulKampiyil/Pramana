@@ -28,8 +28,9 @@ bash hpc/setup.sh            # venv, requirements, texts, verse index, model wei
 `setup.sh` needs internet. If compute nodes have **no internet**, that is fine: everything is downloaded on the
 login node and the jobs run with `HF_HUB_OFFLINE=1` from `models/AyurParam`.
 
-After the first download, write the model revision it printed into `.env` as `PRAMANA_MODEL_REVISION`
-(and in PLAN.md), so every run uses the same weights.
+After the first download, check that the revision it printed is the pinned one in `.env.example`
+(`PRAMANA_MODEL_REVISION=b98a2c78ac3c2560c4f88fe5fbb0d95912309d7d`); if it differs, tell the team before using it,
+so every run uses the same weights.
 
 ## 2. Demo answers
 
@@ -56,5 +57,8 @@ The worker listens only inside the cluster; the SSH tunnel is the only way in. S
 
 ## Edit for your cluster
 
+The `#SBATCH` partition and account lines in `build_cache.slurm` and `worker.slurm` are **placeholders**: they are
+commented out because the names for this cluster are not known yet. So far the IIIT Kottayam HPC has been used through
+its browser portal, running the commands directly instead of `sbatch`.
 In the `#SBATCH` lines: partition name, GPU request (`--gres=gpu:1`), time limit, account. Ask the HPC admin
 (PLAN.md §6 lists the questions).

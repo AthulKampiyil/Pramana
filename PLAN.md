@@ -136,7 +136,7 @@ question (English / Hindi, Sanskrit terms in IAST or Devanagari)
 
 **How to use AyurParam:**
 - Load with Hugging Face Transformers, `trust_remote_code=True`, and a **pinned revision**
-  (`PRAMANA_MODEL_REVISION`, filled in by E2 after the first Colab run).
+  (`PRAMANA_MODEL_REVISION=b98a2c78ac3c2560c4f88fe5fbb0d95912309d7d`, the HPC download of 2 Dec 2026; set in `.env.example`).
 - `PRAMANA_LLM=mock` for tests and laptops (no download); `local` on a machine with the model; `remote` to call the
   Colab worker at `PRAMANA_REMOTE_URL`.
 - GPU: bf16 on the college HPC (or a Colab T4). On the HPC, download the model once into `models/` (not in git) if

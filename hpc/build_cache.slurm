@@ -5,7 +5,8 @@
 #SBATCH --mem=32G
 #SBATCH --time=02:00:00
 #SBATCH --output=logs/cache-%j.out
-## edit for your cluster:  #SBATCH --partition=gpu   #SBATCH --account=<project>
+## PLACEHOLDERS - edit for your cluster before sbatch: the partition and account names are not known yet
+## (IIIT Kottayam HPC: ask the admin). Example:  #SBATCH --partition=gpu   #SBATCH --account=<project>
 
 # Demo answers with AyurParam on the GPU -> data/cache/demo_answers.json
 set -euo pipefail

@@ -87,6 +87,27 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
     return a
 
 
+WARMUP_QUESTION = "Which form of Guḍūcī is used for memory?"
+
+
+def warm_up() -> float:
+    """Load everything the first question would otherwise pay for: the verse index, the facts backend, the
+    synonym tables and the retriever's lazy caches. Uses the mock backend, so it never loads or calls the model.
+    Returns the seconds taken (0 if something failed: a cold first answer is slower, not wrong)."""
+    from .graph import get_kb
+    from .index import get_index
+    from .llm import MockLLM
+    t0 = time.time()
+    try:
+        get_index()
+        get_kb()
+        answer(WARMUP_QUESTION, llm=MockLLM(), verify_mode="overlap")
+    except Exception as e:  # noqa: BLE001
+        print(f"[pramana] warm-up skipped ({e})", flush=True)
+        return 0.0
+    return round(time.time() - t0, 2)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("question")
