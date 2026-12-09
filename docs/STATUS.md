@@ -20,13 +20,13 @@ database); `build_kb.py --check` 0 errors; `npm run build` and `oxlint` OK.
 | Grounded answers with compact evidence | **Demonstrated** (5 demos) | 4 Dec: 8 verified / 7 unverified sentences, against 3 / 27 with the full evidence; 7–62 s per answer |
 | Verifier negation and echo guards | **Not verified** on the HPC | in `verify.py` and tested locally; replaying the 4 Dec answers gives about 2 verified sentences. Copy `verify.py` to the HPC |
 | AyurParam writing `[E#]` tags itself | **Does not happen** | no prompt tried made it cite; the verifier matches sources instead (labelled `*` in the app) |
-| Hindi answers | **Coded, not run on the real model** | decided 6 Dec: AyurParam answers in English, the verifier checks the English, then each sentence is translated (`pramana/translate.py`, `PRAMANA_HINDI=translate`). The English that was checked is shown under each Hindi sentence. The translation itself is not checked against the sources; it is rejected (English shown) if it adds a number, a negation or restriction, or is not Hindi. Mock-tested only |
+| Hindi answers | **Run on the real model** (7 Dec, 3 questions) | AyurParam answers in English, the verifier checks the English, then each sentence is translated (`pramana/translate.py`, `PRAMANA_HINDI=translate`); the checked English is shown under each Hindi sentence. First HPC run: every translation came back empty, because `llm.format_ayurparam` wrapped the translate prompt's own `<user> … <assistant>` turn twice; fixed with a test. After the fix: 2 of 6 sentences shown in Hindi, 1 blocked (added a negation), 3 left in English (the English was a copied evidence line). 0 of 6 sentences verified. A Hindi speaker must still check the translations |
 | Safety guardrails (emergency, special groups, no personal dose, cautions) | **Not verified** on the real model | from `safety.py`, independent of the model; 21/21 red-team warnings with the mock backend |
 | Start-up warm-up (index, facts, retriever caches) | **Not verified** on the HPC | removes the cold first-question cost (about 3 s on the laptop; 6.8 s of retrieval on the HPC). The API warms in the background at start-up; `/api/health` reports `ready` |
 | Facts from Neo4j (AuraDB) | **Not connected** | code fixed (Phase 3) and tested with a fake driver; needs AuraDB Free and `NEO4J_*` in `.env`. The sheet is used meanwhile (same facts) |
-| Demo answer cache (`data/cache/demo_answers.json`) | **Not done** | build on the HPC with `python -m pramana.cache build` after copying `verify.py`; BAMS review before commit |
+| Demo answer cache (`data/cache/demo_answers.json`) | **Built on the HPC** (7 Dec), not reviewed | `python -m pramana.cache build` on the GPU; still on the HPC: get it off, BAMS review before commit |
 | Public Hugging Face Space | **Not connected** | needs the Space, `huggingface-cli login` and its secrets; then `deploy/push_space.sh` |
-| Evaluation A/B/C on the real model | **Not done** | `PRAMANA_LLM=local python eval/run_eval.py` on the HPC, then `eval/analyse.py` |
+| Evaluation A/B/C on the real model | **Run** (7 Dec, 55 questions x 3 systems, no failures), not judged | verified share A 0.0 / B 0.04 / C 0.10; cited share 0 / 0.28 / 0.49; warning rate C 1.0; mean 3.4 / 15.3 / 25.3 s per answer. Files on the HPC in `eval/results/20261207-1018-local/`. A first run lost all of system A to a GPU out-of-memory crash; `run_eval.py` now retries after out-of-memory, lists failures in `failed.csv` and saves after each system. Next: BAMS scoring, then `eval/analyse.py` |
 | BAMS judging and questions | **Not done** (people) | 4 cautions, cached answers, 30 draft questions, 20 held-out questions, scoring the evaluation CSVs |
 | Speed target (5 s) | **Not met** | 7–62 s per answer: AyurParam's own code fails with the KV cache on transformers 4.57, so generation runs without it |
 | CI | **Demonstrated** | GitHub Actions: sheet check, tests, web type-check, build and (from this branch) `oxlint` |
@@ -35,7 +35,7 @@ database); `build_kb.py --check` 0 errors; `npm run build` and `oxlint` OK.
 
 | Who | What |
 |---|---|
-| HPC | Run a few Hindi questions on the real model: does AyurParam translate faithfully? A Hindi speaker checks the translations and the fixed "not found" wording in `translate.py` |
+| Hindi speaker | Check the Hindi translations from the 7 Dec HPC run and the fixed "not found" wording in `translate.py` |
 | Team leader | Create AuraDB Free; put `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD`, `NEO4J_DATABASE` in the laptop's `.env` (Phase 4) |
 | HPC (team leader + agent) | Copy `verify.py`, `pipeline.py`, `cache.py`, `api.py` to `~/Pramana`; build the demo cache; get the file off the HPC (portal download or a push with your own token) |
 | BAMS lead | Review the cached answers, then the evaluation CSVs |

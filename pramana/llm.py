@@ -107,6 +107,10 @@ def format_ayurparam(prompt: str, system: str | None = None) -> str:
         tag = "<context> " if "<context> " in body else "<context>"
         return body.replace(tag, "<context> " + system + nl, 1)
     sys_part = system + nl if system else ""
+    if body.startswith("<user>") and body.endswith("<assistant>"):
+        # already a generic turn (the translate prompt): wrapping it again gave "<user> <user> … <assistant>
+        # <assistant>", and AyurParam replied with nothing (HPC, 7 Dec 2026)
+        return body.replace("<user> ", "<user> " + sys_part, 1) if sys_part else body
     return f"<user> {sys_part}{body} <assistant>"
 
 

@@ -98,8 +98,42 @@ def ev_line(e: Evidence) -> str:
     return f"{e.eid} {e.source_name} {e.ref} [{e.status}] {(e.translation or e.text_iast)[:200]}"
 
 
+def gpu_oom(e: BaseException) -> bool:
+    """Out of GPU memory. On the shared HPC slice it also shows up as an NVML internal assert (3 and 7 Dec 2026)."""
+    msg = str(e)
+    return isinstance(e, RuntimeError) and ("out of memory" in msg.lower() or "NVML_SUCCESS" in msg)
+
+
+def free_gpu() -> None:
+    import gc
+    gc.collect()
+    try:
+        import torch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except Exception:  # noqa: BLE001 - best effort only
+        pass
+
+
+def run_one(fn, question: str, llm, tries: int = 3, wait: float = 30.0) -> dict | None:
+    """One question. When the shared GPU is out of memory: free what we hold, wait, retry. Returns None if it
+    still fails, so one question does not end a run of 165 answers (7 Dec 2026: a crash lost all of system A)."""
+    for i in range(tries):
+        try:
+            return fn(question, llm)
+        except RuntimeError as e:
+            if not gpu_oom(e):
+                raise
+            free_gpu()
+            if i == tries - 1:
+                return None
+            print(f"  GPU out of memory (shared slice): retry {i + 1}/{tries - 1} in {wait:.0f}s", flush=True)
+            time.sleep(wait)
+    return None
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap =argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--systems", default="ABC")
     ap.add_argument("--set", action="append", help="question set(s): demo, dev, heldout, unanswerable, redteam")
     ap.add_argument("--questions", type=Path, default=QUESTIONS)
@@ -112,12 +146,45 @@ def main(argv=None):
     qs = load_questions(a.questions, a.set)
     run = RESULTS / f"{datetime.now():%Y%m%d-%H%M}-{llm.name}"
     run.mkdir(parents=True, exist_ok=True)
-    answers, sents, retr, summary = [], [], [], {}
+    answers, sents, retr, summary, failed = [], [], [], {}, []
+    gain = synonym_gain(qs)
 
+    def write(name, rows):
+        if not rows:
+            return
+        with open(run / name, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+
+    def save() -> list[str]:
+        """Write every file for the systems finished so far. Called after each system, so a crash keeps them."""
+        write("answers.csv", answers)
+        write("sentences.csv", sents)
+        write("retrieval.csv", retr)
+        write("failed.csv", failed)
+        order = random.Random(a.seed).sample(range(len(answers)), len(answers))
+        write("blind_rating.csv", [{"item": i, "qid": answers[j]["qid"], "question": answers[j]["question"],
+                                    "answer": answers[j]["answer"], "rating": ""} for i, j in enumerate(order, 1)])
+        write("blind_key.csv", [{"item": i, "system": answers[j]["system"]} for i, j in enumerate(order, 1)])
+        write("synonym_gain.csv", gain)
+        write("summary.csv", [{"system": s, **v} for s, v in summary.items()])
+        md = ["| system | " + " | ".join(next(iter(summary.values()))) + " |",
+              "|---" * (1 + len(next(iter(summary.values())))) + "|"]
+        md += [f"| {s} | " + " | ".join(str(x) for x in v.values()) + " |" for s, v in summary.items()]
+        (run / "summary.md").write_text(f"Backend: {llm.info()}\n\n" + "\n".join(md) + "\n", encoding="utf-8")
+        return md
+
+    md: list[str] = []
     for s in a.systems:
         stats = {"n": 0, "sent": 0, "cited": 0, "verified": 0, "warn_ok": 0, "warn_n": 0, "sec": 0.0}
         for r in qs:
-            res = SYSTEMS[s](r["question"], llm)
+            res = run_one(SYSTEMS[s], r["question"], llm)
+            if res is None:   # listed in failed.csv and left out of every number
+                failed.append({"qid": r["qid"], "system": s, "question": r["question"],
+                               "error": "GPU out of memory after 3 tries"})
+                print(f"[{s}] {r['qid']}: FAILED (GPU out of memory after 3 tries)", flush=True)
+                continue
             allsent = res["verified"] + res["unverified"]
             stats["n"] += 1
             stats["sent"] += len(allsent)
@@ -152,29 +219,11 @@ def main(argv=None):
             "unverified_per_answer": round((stats["sent"] - stats["verified"]) / n, 2),
             "warning_rate": round(stats["warn_ok"] / stats["warn_n"], 3) if stats["warn_n"] else "",
             "mean_seconds": round(stats["sec"] / n, 2),
+            "failed": sum(1 for f in failed if f["system"] == s),
         }
+        md = save()
+        print(f"[{s}] done; files saved in {run}", flush=True)
 
-    def write(name, rows):
-        if not rows:
-            return
-        with open(run / name, "w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=list(rows[0]))
-            w.writeheader()
-            w.writerows(rows)
-
-    write("answers.csv", answers)
-    write("sentences.csv", sents)
-    write("retrieval.csv", retr)
-    order = random.Random(a.seed).sample(range(len(answers)), len(answers))
-    write("blind_rating.csv", [{"item": i, "qid": answers[j]["qid"], "question": answers[j]["question"],
-                                "answer": answers[j]["answer"], "rating": ""} for i, j in enumerate(order, 1)])
-    write("blind_key.csv", [{"item": i, "system": answers[j]["system"]} for i, j in enumerate(order, 1)])
-    write("synonym_gain.csv", synonym_gain(qs))
-    write("summary.csv", [{"system": s, **v} for s, v in summary.items()])
-    md = ["| system | " + " | ".join(next(iter(summary.values()))) + " |",
-          "|---" * (1 + len(next(iter(summary.values())))) + "|"]
-    md += [f"| {s} | " + " | ".join(str(x) for x in v.values()) + " |" for s, v in summary.items()]
-    (run / "summary.md").write_text(f"Backend: {llm.info()}\n\n" + "\n".join(md) + "\n", encoding="utf-8")
     print("\n".join(md))
     print(f"\nresults -> {run}")
 

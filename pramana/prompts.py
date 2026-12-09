@@ -45,7 +45,8 @@ chronic illness, current medicines, dose request. Answer with a comma-separated 
 PLAIN_TEMPLATE = "{question}"
 
 # Hindi questions (decision 6 Dec 2026): the answer is written and verified in English, then each sentence is
-# translated. Not yet tested on the real AyurParam.
+# translated. On the real AyurParam (7 Dec 2026) every reply was empty because llm.format_ayurparam wrapped this
+# prompt's own <user> … <assistant> turn a second time; fixed there.
 TRANSLATE_TEMPLATE = """TASK: translate
 <user> Translate this English sentence into Hindi (Devanagari script). Keep Sanskrit terms as they are. Do not add, remove or explain anything. Write only the Hindi sentence.
 Sentence: {sentence} <assistant>"""

@@ -42,3 +42,28 @@ def test_analyse_judged_run(tmp_path):
     assert "50% (n=2)" in row_c and "4.00 (1)" in row_c and "1/1" in row_c
     row_a = next(l for l in md.splitlines() if l.startswith("| A |"))
     assert "2.00 (1)" in row_a
+
+
+def test_run_one_retries_gpu_out_of_memory(monkeypatch):
+    """The shared HPC GPU runs out of memory now and then (7 Dec 2026 a crash lost all of system A): retry, and
+    give up on that one question (None) rather than end the run. Other errors still raise."""
+    import run_eval
+    monkeypatch.setattr(run_eval.time, "sleep", lambda s: None)
+    calls = []
+
+    def flaky(q, llm):
+        calls.append(q)
+        if len(calls) < 3:
+            raise RuntimeError('NVML_SUCCESS == r INTERNAL ASSERT FAILED at "CUDACachingAllocator.cpp"')
+        return {"ok": True}
+    assert run_eval.run_one(flaky, "q", None) == {"ok": True} and len(calls) == 3
+
+    def oom(q, llm):
+        raise RuntimeError("CUDA error: out of memory")
+    assert run_eval.run_one(oom, "q", None) is None
+
+    def other(q, llm):
+        raise RuntimeError("some other bug")
+    import pytest
+    with pytest.raises(RuntimeError, match="other bug"):
+        run_eval.run_one(other, "q", None)

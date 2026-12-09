@@ -83,3 +83,8 @@ def test_ayurparam_prompt_format():
     assert "[E1] Caraka Ci 1.3.30 | English: juice" in p
     assert format_ayurparam(plain_prompt("What is Guḍūcī?")) == "<user> What is Guḍūcī? <assistant>"
     assert clean_reply("Svarasa [E1]. <user> next question") == "Svarasa [E1]."
+    # a prompt that already has its own <user> … <assistant> turn is not wrapped a second time
+    from pramana.prompts import translate_prompt
+    t = format_ayurparam(translate_prompt("It is bitter."))
+    assert t.startswith("<user> Translate") and t.endswith("It is bitter. <assistant>")
+    assert t.count("<user>") == 1 and t.count("<assistant>") == 1
