@@ -108,8 +108,11 @@ def test_cautions_from_graph_else_sheet(sheet):
 
 @pytest.fixture
 def fresh_kb(monkeypatch):
-    for k in ("NEO4J_URI", "NEO4J_PASSWORD", "NEO4J_USER", "NEO4J_USERNAME", "PRAMANA_KB"):
+    from pramana import config
+    for k in ("NEO4J_URI", "NEO4J_PASSWORD", "NEO4J_USER", "NEO4J_USERNAME", "NEO4J_DATABASE", "PRAMANA_KB"):
         monkeypatch.delenv(k, raising=False)
+    # Ignore the developer's real .env, which may configure a live database.
+    monkeypatch.setattr(config, "_load_dotenv", lambda *a, **k: None)
     graph.get_kb.cache_clear()
     yield monkeypatch
     graph.get_kb.cache_clear()
