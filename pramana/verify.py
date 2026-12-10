@@ -31,6 +31,8 @@ IGNORE = {"gives", "says", "source", "sources", "guduci", "pramana", "e",
           # English names of the property kinds: "hot potency" claims vīrya uṣṇa through "hot", not "potency"
           "taste", "tastes", "potency", "quality", "qualities", "property", "properties", "effect", "effects",
           "post", "postdigestive", "action", "actions"}
+# compared with folded words ("described" folds to "descrbed"), so the list is folded the same way (review, 10 Dec 2026)
+IGNORE = {fold(w) for w in IGNORE}
 # Word overlap cannot see meaning (HPC, 4 Dec 2026): "Powdering it would not be effective" matched a source that only
 # lists "Yaṣṭīmadhu powder", and "medhya, but only when taken as juice" matched one that just lists juice. A sentence
 # that adds a negation or restriction its evidence does not contain is a claim beyond the source: Unverified.
@@ -200,9 +202,56 @@ def _llm_agrees(text: str, cited: list[Evidence], mode: str, llm, sent: Sentence
     return ok
 
 
-def check(answer_text: str, evidence: list[Evidence], mode: str = "overlap", llm=None) -> tuple[list[Sentence], list[Sentence]]:
+# ordinary words left out of the "not found" list shown to readers (they still count in the overlap score)
+_PLAIN_WORDS = {"has", "have", "having", "had", "because", "but", "called", "meaning", "means", "known", "used", "helps",
+                "makes"}
+
+
+def match_detail(sentence: str, evs: list[Evidence], limit: int = 24) -> tuple[list[str], list[str]]:
+    """(evidence words that match the sentence's claim words, as written in the evidence; the claim words that the
+    evidence does not contain, as written in the sentence). Same matching rules as overlap_hits."""
+    claim = [w for w in dict.fromkeys(content_words(claim_text(sentence, evs))) if fold(w) not in IGNORE]
+    ev_tokens = list(dict.fromkeys(w for e in evs for w in content_words(e.all_text())))
+    evf = {fold(t) for t in ev_tokens}
+    evp = _prefixes(evf)
+    found = {fold(w) for w in claim if fold(w) in evf or fold(w)[:5] in evp or _equiv_hit(fold(w), evf)}
+    missing = [w for w in claim if fold(w) not in found and w not in _PLAIN_WORDS]
+    pre = {w[:5] for w in found}
+    matched = []
+    for t in ev_tokens:
+        ft = fold(t)
+        if ft in IGNORE or len(ft) < 3:
+            continue
+        if ft in found or ft[:5] in pre or any(_equiv_hit(w, {ft}) for w in found):
+            matched.append(t)
+    return matched[:limit], missing[:limit]
+
+
+def _quote(xs: list[str]) -> str:
+    return ", ".join(f"'{x}'" for x in xs)
+
+
+def _why_added(extra_q: list[str], extra_c: list[str], where: str) -> str:
+    parts = []
+    nums = [x for x in extra_c if any(ch.isdigit() for ch in x)]
+    claims = [x for x in extra_c if x not in nums]
+    if extra_q:
+        parts.append(f"it adds {_quote(extra_q)}, which can change the meaning, and {where} does not say this")
+    if nums:
+        parts.append(f"it gives the number {_quote(nums)}, which is not in {where}")
+    if claims:
+        parts.append(f"it claims {_quote(claims)}, which {where} does not say")
+    text = "; ".join(parts)
+    return text[0].upper() + text[1:] + "."
+
+
+def check(answer_text: str, evidence: list[Evidence], mode: str = "overlap", llm=None,
+          seen: set[str] | None = None) -> tuple[list[Sentence], list[Sentence]]:
+    """Verified and unverified sentences. `seen` (optional, shared between calls) drops repeated sentences when an
+    answer is checked piece by piece (streaming)."""
     by_id = {e.eid: e for e in evidence}
-    verified, unverified, seen = [], [], set()
+    verified, unverified = [], []
+    seen = set() if seen is None else seen
     for raw in split_sentences(answer_text):
         cites = citations(raw)
         text = strip_citations(raw)
@@ -213,29 +262,68 @@ def check(answer_text: str, evidence: list[Evidence], mode: str = "overlap", llm
         low = text.lower()
         if not cites and any(p in low for p in NOT_FOUND) and _only_not_found(text):
             sent.verified, sent.reason = True, "states that the texts do not cover this"
+            sent.why = "Says that the texts do not cover this question."
         elif ECHO.search(text):
             sent.reason = "copies the evidence list instead of answering"
+            sent.why = "The model copied the list of sources instead of answering."
         elif not cites:
             src, score = match_source(text, evidence)
             if src is None:
                 sent.reason = "no citation, and no evidence item clearly supports it"
+                _, sent.missing = match_detail(text, evidence)
+                sent.why = ("No source passage contains enough of its words, so Pramāṇa cannot tell where it "
+                            "comes from" + (f". Not found in the sources: {_quote(sent.missing[:6])}." if sent.missing else "."))
             else:
                 sent.citations, sent.cited_by = [src.eid], "verifier"
                 sent.reason = f"no citation from the model; source matched by the verifier (word overlap {score:.0%})"
-                extra = added_qualifiers(text, [src]) + added_claims(text, [src])
-                if extra:
-                    sent.reason += f"; adds '{', '.join(extra)}', which the source does not say"
-                sent.verified = not extra and _llm_agrees(text, [src], mode, llm, sent)
+                eq, ec = added_qualifiers(text, [src]), added_claims(text, [src])
+                if eq or ec:
+                    sent.reason += f"; adds '{', '.join(eq + ec)}', which the source does not say"
+                sent.matched, sent.missing = match_detail(text, [src])
+                sent.verified = not (eq or ec) and _llm_agrees(text, [src], mode, llm, sent)
+                sent.why = (_why_added(eq, ec, src.eid) if eq or ec else
+                            f"{score:.0%} of its key words are in {src.eid}." if sent.verified else
+                            f"AyurParam's own check said {src.eid} does not support it.")
         elif any(c not in by_id for c in cites):
-            sent.reason = "cites evidence that does not exist: " + ", ".join(c for c in cites if c not in by_id)
+            bad = [c for c in cites if c not in by_id]
+            sent.reason = "cites evidence that does not exist: " + ", ".join(bad)
+            sent.why = f"It cites {', '.join(bad)}, which is not one of the sources the model was given."
         else:
             cited = [by_id[c] for c in cites]
             score = overlap(text, cited)
             sent.cited_by = "model"
             sent.reason = f"word overlap {score:.0%}"
-            extra = added_qualifiers(text, cited) + added_claims(text, cited)
-            if extra:
-                sent.reason += f"; adds '{', '.join(extra)}', which the source does not say"
-            sent.verified = score >= SUPPORT_MIN and not extra and _llm_agrees(text, cited, mode, llm, sent)
+            eq, ec = added_qualifiers(text, cited), added_claims(text, cited)
+            if eq or ec:
+                sent.reason += f"; adds '{', '.join(eq + ec)}', which the source does not say"
+            sent.matched, sent.missing = match_detail(text, cited)
+            sent.verified = score >= SUPPORT_MIN and not (eq or ec) and _llm_agrees(text, cited, mode, llm, sent)
+            where = ", ".join(cites)
+            if eq or ec:
+                sent.why = _why_added(eq, ec, where)
+            elif score < SUPPORT_MIN:
+                sent.why = (f"Only {score:.0%} of its key words are in {where} (at least {SUPPORT_MIN:.0%} are needed)"
+                            + (f". Not found there: {_quote(sent.missing[:6])}." if sent.missing else "."))
+            elif sent.verified:
+                sent.why = f"{score:.0%} of its key words are in {where}."
+            else:
+                sent.why = f"AyurParam's own check said {where} does not support it."
         (verified if sent.verified else unverified).append(sent)
     return verified, unverified
+
+
+def explain(sentences: list[Sentence], evidence: list[Evidence]) -> None:
+    """Fill why / matched / missing for sentences saved before these fields existed (the demo-answer cache).
+    The saved verdict is kept: the explanation is used only when a fresh check reaches the same verdict."""
+    for s in sentences:
+        if s.why:
+            continue
+        tagged = s.text_en or s.text
+        if s.citations and s.cited_by == "model":
+            tagged = f"{tagged} [{', '.join(s.citations)}]"
+        v, u = check(tagged, evidence)
+        fresh = (v + u)[:1]
+        if fresh and fresh[0].verified == s.verified:
+            s.why, s.matched, s.missing = fresh[0].why, fresh[0].matched, fresh[0].missing
+        else:
+            s.why = s.reason[:1].upper() + s.reason[1:] + "." if s.reason else ""

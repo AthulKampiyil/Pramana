@@ -14,7 +14,7 @@ will deploy the app and give the live demo at IIT Bombay on 16 Dec.
   sentences that cite a source from 26% to **94%**, and the share the checker verifies from 4% to **27%**.
 - The app can be **published for free on Render**. Without a GPU it shows the source passages and safety
   checks, plus answers we cached in advance (after our BAMS teammate checks them).
-- Tests: **203 pass**, 5 skipped. `python pipeline/build_kb.py --check` is clean. The web build passes.
+- Tests: **211 pass**, 5 skipped. `python pipeline/build_kb.py --check` is clean. The web build passes.
 
 ---
 
@@ -133,6 +133,28 @@ sentences, verifies 27%, never gives a personal dose, passed every safety test, 
 
 ---
 
+### Added later on 10 Dec: what the jury sees
+- **Streaming answers** (`POST /api/ask/stream`, used by the web app). The warnings and source passages appear at
+  once. Then each sentence appears as soon as AyurParam writes it and the verifier checks it, with "AyurParam is
+  reading source passage 3 of 5…". Before, the screen waited about 20 s with nothing on it. Tested live on the RTX
+  3050. A server without this endpoint still works: the app falls back to `/api/ask`.
+- **Matching words highlighted.** Under each verified sentence there is a line like "✓ 50% of its key words are in
+  E3. Show the matching words". Clicking it opens the verse with the matching words highlighted (e.g. *svarase*,
+  *medhyā*). The jury can check the verifier with their own eyes.
+- **Why a sentence is unverified, in plain words.** Each caught sentence says why, e.g. "Only 0% of its key words
+  are in E3 (at least 50% are needed). Not found there: 'satva', 'similar', …", or "It claims 'better', which E2
+  does not say", or "It gives the number '250', which is not in E1". The words the source lacks are underlined.
+  Cached answers made before this change get the explanations when they are served; their verdicts do not change.
+- Code: `verify.match_detail`, `verify.explain` and the new `Sentence.why / matched / missing` fields;
+  `pipeline.answer(on_event=…)`; `web/src/components/Highlight.tsx`. Tests: `tests/test_explain_stream.py`.
+- Two small bugs fixed on the way:
+  - The mock backend never matched the passage prompt, so it always answered "not found".
+  - Five words the verifier should ignore ("according", "passage", "effect", "classical", "described") were not
+    ignored, because of how spellings are normalised. When the saved answers were replayed, this changed 1 of
+    118 sentences (24% → 25%), so the published numbers stay.
+- Old documents updated: `docs/STATUS.md`, `README.md`, and in `docs/finale.md` the demo script, backups and
+  checklist.
+
 ## 4. Plan for deployment and the live demo
 
 AyurParam has 2.9 billion parameters and needs a GPU. **No free web host has a GPU**, and Hugging Face Docker
@@ -191,7 +213,7 @@ AyurParam's real answers to the demo questions, checked by our BAMS teammate. No
 
 | # | Task | Who |
 |---|---|---|
-| 1 | BAMS teammate fills in `demo_answers_review.xlsx` and the `blind_rating.csv` files | BAMS teammate |
+| 1 | BAMS teammate reviews `demo_answers_review.xlsx` and rates the 51 answers in `Pramana_BAMS_blind_rating.docx` (`eval/results/20261210-bams-rating/`, on Athul's laptop) | BAMS teammate |
 | 2 | Commit the reviewed cache (`data/cache/demo_answers.json`) | Athul |
 | 3 | Merge this branch to `main` after reading this file | team |
 | 4 | Create the Render service and test the link | Athul |

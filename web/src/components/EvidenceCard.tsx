@@ -1,13 +1,16 @@
 import { forwardRef } from 'react'
 import type { Evidence } from '../types'
 import { StatusBadge } from './Badge'
+import { Highlight } from './Highlight'
 
 interface Props {
   e: Evidence
   highlighted: boolean
+  /** words of this passage that matched the sentence the reader clicked (from the verifier) */
+  marks?: string[]
 }
 
-export const EvidenceCard = forwardRef<HTMLElement, Props>(function EvidenceCard({ e, highlighted }, ref) {
+export const EvidenceCard = forwardRef<HTMLElement, Props>(function EvidenceCard({ e, highlighted, marks }, ref) {
   const facts = e.facts.flatMap((f) => f.split('; ')).filter(Boolean)
   const terms = Object.entries(e.terms ?? {})
   return (
@@ -25,17 +28,23 @@ export const EvidenceCard = forwardRef<HTMLElement, Props>(function EvidenceCard
         <div className="verse">
           {e.text_dev && (
             <p className="dev" lang="sa">
-              {e.text_dev}
+              <Highlight text={e.text_dev} words={marks} />
             </p>
           )}
-          {e.text_iast && <p className="iast">{e.text_iast}</p>}
+          {e.text_iast && (
+            <p className="iast">
+              <Highlight text={e.text_iast} words={marks} />
+            </p>
+          )}
         </div>
       )}
 
       {e.translation && (
         <section className="ev-sec">
           <h4>Meaning</h4>
-          <p>{e.translation}</p>
+          <p>
+            <Highlight text={e.translation} words={marks} />
+          </p>
         </section>
       )}
 
@@ -45,7 +54,7 @@ export const EvidenceCard = forwardRef<HTMLElement, Props>(function EvidenceCard
           <div className="facts">
             {facts.map((f, i) => (
               <span key={i} className="fact">
-                {f}
+                <Highlight text={f} words={marks} />
               </span>
             ))}
           </div>
@@ -64,6 +73,12 @@ export const EvidenceCard = forwardRef<HTMLElement, Props>(function EvidenceCard
             ))}
           </dl>
         </section>
+      )}
+
+      {marks && marks.length > 0 && (
+        <p className="ev-marks">
+          <mark className="hit">Highlighted</mark>: the words the verifier matched to the sentence you clicked.
+        </p>
       )}
 
       {e.note && <p className="ev-note">Note: {e.note}</p>}

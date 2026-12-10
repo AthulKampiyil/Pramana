@@ -689,6 +689,65 @@ details[open] > summary::before {
   font-style: italic;
   color: var(--rose);
 }
+button.why {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin-top: 0.15rem;
+  font-family: var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+.why.ok {
+  color: var(--leaf);
+  font-style: normal;
+}
+.why.ok u {
+  margin-left: 0.35rem;
+  text-underline-offset: 2px;
+}
+.why.no {
+  font-style: normal;
+  font-family: var(--sans);
+}
+mark.hit {
+  background: var(--amber-soft);
+  color: inherit;
+  border-bottom: 2px solid var(--amber-line);
+  border-radius: 3px;
+  padding: 0 1px;
+}
+mark.miss {
+  background: none;
+  color: inherit;
+  text-decoration: underline wavy var(--rose);
+  text-underline-offset: 3px;
+}
+.unv .matched-note {
+  padding: 0 1rem;
+}
+.ev-marks {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin: 0.4rem 0 0;
+}
+.writing {
+  margin: 0 0 0.8rem;
+}
+.result .sent {
+  animation: sent-in 0.35s ease-out;
+}
+@keyframes sent-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .result .sent {
+    animation: none;
+  }
+}
 .en-checked {
   display: block;
   font-family: var(--sans);

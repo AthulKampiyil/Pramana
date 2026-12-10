@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ask, getMetaWithRetry } from './api'
+import { NotStreamed, ask, askStream, getMetaWithRetry } from './api'
 import { AnswerView } from './components/AnswerView'
 import { StatusBadge } from './components/Badge'
 import { STATUS, STEPS, factsLabel } from './labels'
@@ -52,13 +52,38 @@ export default function App() {
     abort.current = ctl
     setInput(question)
     setError('')
+    setAnswer(null)
     setLoading(question)
     if (push && urlQuestion() !== question) {
       window.history.pushState({}, '', `?q=${encodeURIComponent(question)}`)
     }
     requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
     try {
-      setAnswer(await ask(question, ctl.signal))
+      let final: Answer
+      try {
+        // live answers stream in: the evidence first, then each sentence as AyurParam writes and the verifier checks it
+        final = await askStream(
+          question,
+          (ev) => {
+            if (abort.current !== ctl) return
+            if (ev.type === 'start') setAnswer({ ...ev.data, streaming: true })
+            else if (ev.type === 'progress') setAnswer((a) => (a ? { ...a, progress: ev.data } : a))
+            else if (ev.type === 'sentence')
+              setAnswer((a) =>
+                a
+                  ? ev.data.verified
+                    ? { ...a, verified: [...a.verified, ev.data] }
+                    : { ...a, unverified: [...a.unverified, ev.data] }
+                  : a,
+              )
+          },
+          ctl.signal,
+        )
+      } catch (e) {
+        if (!(e instanceof NotStreamed)) throw e
+        final = await ask(question, ctl.signal)
+      }
+      if (abort.current === ctl) setAnswer(final)
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setError((e as Error).message || 'Something went wrong.')
     } finally {
@@ -126,7 +151,7 @@ export default function App() {
           <span>Pramāṇa</span>
         </button>
         <div className="topbar-actions">
-          {answer && !loading && (
+          {answer && !loading && !answer.streaming && (
             <button className="ghost" onClick={copyLink}>
               {copied ? 'Link copied' : 'Copy link'}
             </button>
@@ -228,7 +253,7 @@ export default function App() {
         <div ref={resultRef} className="result-anchor" />
         {showResult && (
           <div className="result-wrap">
-            {loading ? (
+            {loading && !answer ? (
               <Loading question={loading} />
             ) : error ? (
               <div className="alert danger" role="alert">

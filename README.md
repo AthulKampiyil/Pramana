@@ -6,6 +6,8 @@ sentence, a verifier checks each sentence, and safety guardrails add cautions be
 
 Built for Techfest IIT Bombay — AyushTech Innovate 2026.
 
+- **What changed on 10 Dec, results and the demo plan:** [`changes.md`](changes.md)
+- **Status:** [`docs/STATUS.md`](docs/STATUS.md)
 - **Start here:** [`HANDOFF.md`](HANDOFF.md) — context, decisions, proposal summary, data, resources.
 - **Work plan:** [`PLAN.md`](PLAN.md) — what to build, in what order, by whom, until the finale.
 - **Resources:** [`docs/resources.md`](docs/resources.md) — every text and terminology source, with links and licences.
@@ -30,15 +32,18 @@ pip install -r requirements-viewer.txt && streamlit run app/app.py   # team know
 On Windows: `.venv\Scripts\activate` and `copy .env.example .env`.
 
 **Model backends** (`PRAMANA_LLM` in `.env`): `mock` needs nothing and answers only from the evidence (tests,
-laptops); `local` runs AyurParam with Transformers (`pip install -r requirements-gpu.txt`); `remote` calls the
-GPU worker on the college HPC through an SSH tunnel. HPC steps: [`hpc/README.md`](hpc/README.md).
+laptops); `local` runs AyurParam with Transformers (`pip install -r requirements-gpu.txt`; on a 6 GB laptop GPU
+also set `PRAMANA_VOCAB_ON_CPU=1`); `remote` calls a GPU worker (`python -m pramana.worker`) on another machine
+or on the college HPC through a tunnel. HPC steps: [`hpc/README.md`](hpc/README.md).
 Without `NEO4J_PASSWORD` the facts are read straight from `data/medhya_kb.xlsx`.
 
 ## How it works
 
 ```
 question → safety.check_input → synonyms.parse → retrieve.search (sheet/graph facts + verse index)
-         → AyurParam (cites [E1]… per sentence) → verify.check → cautions, dose labels, disclaimer → app
+         → AyurParam, one short prompt per passage (each sentence tied to its passage [E1]…)
+         → verify.check (verified / unverified, with the reason and the matching words)
+         → cautions, dose labels, disclaimer → app (streamed: sources first, then each checked sentence)
 ```
 
 | Module | Job |
@@ -48,11 +53,11 @@ question → safety.check_input → synonyms.parse → retrieve.search (sheet/gr
 | `pramana/index.py` | BM25 verse index over SARIT, GRETIL, e-Nighantu and sheet verses; optional embeddings |
 | `pramana/retrieve.py` | merge, rank and number the evidence E1…En; disagreements between texts |
 | `pramana/prompts.py`, `llm.py` | grounded-answer prompt; mock / local / remote AyurParam |
-| `pramana/verify.py` | every sentence must cite evidence that supports it → Verified / Unverified |
+| `pramana/verify.py` | every sentence must cite evidence that supports it → Verified / Unverified, with a plain reason |
 | `pramana/safety.py` | emergencies, special populations, cautions, dose requests, disclaimer |
 | `pramana/pipeline.py` | `answer(question) -> Answer` |
-| `pramana/cache.py` | precomputed demo answers (built on the HPC GPU) |
-| `pramana/api.py` | HTTP API for the web app; also serves the built frontend |
+| `pramana/cache.py` | precomputed demo answers (built on a GPU) and the BAMS review sheet |
+| `pramana/api.py` | HTTP API for the web app (`/api/ask`, streaming `/api/ask/stream`); also serves the built frontend |
 | `web/` | the public web app (React + TypeScript, Vite): ask box, cited answer, evidence, disagreements |
 
 ## Not in git

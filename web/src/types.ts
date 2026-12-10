@@ -26,6 +26,10 @@ export interface Sentence {
   cited_by?: string
   text_en?: string
   translation_note?: string
+  /** plain-language reason it passed or failed; evidence words that matched; its own words the source lacks */
+  why?: string
+  matched?: string[]
+  missing?: string[]
 }
 
 export interface Warning {
@@ -68,7 +72,16 @@ export interface Answer {
   model_question?: string
   evidence_only?: boolean
   notice?: string
+  /** set by the app while /api/ask/stream is still sending sentences */
+  streaming?: boolean
+  progress?: { done: number; total: number }
 }
+
+export type StreamEvent =
+  | { type: 'start'; data: Answer }
+  | { type: 'progress'; data: { done: number; total: number } }
+  | { type: 'sentence'; data: Sentence }
+  | { type: 'done'; data: Answer }
 
 export interface DemoQuestion {
   id: string

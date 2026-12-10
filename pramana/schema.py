@@ -39,6 +39,11 @@ class Sentence:
     reason: str = ""
     dose_label: bool = False
     cited_by: str = ""        # model (AyurParam wrote the [E#]) | verifier (matched by word overlap) | "" none
+    # for the reader (app): why the sentence passed or failed, in plain words; the evidence words that matched it
+    # (highlighted in the source card); the sentence's own words that the source does not contain
+    why: str = ""
+    matched: list[str] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)
     # Hindi questions (PRAMANA_HINDI=translate): `text_en` is the English sentence that was verified, `text` its
     # Hindi translation; when the translation fails its checks, `text` stays English and `translation_note` says why.
     text_en: str = ""

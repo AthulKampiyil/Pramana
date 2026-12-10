@@ -54,7 +54,7 @@ class LLM:
 
 
 # ----------------------------------------------------------------------------------------------- mock
-_EV_LINE = re.compile(r"^\[(E\d+)\]\s*(.+?)\s*\|\s*English:\s*(.*)$", re.M)
+_EV_LINE = re.compile(r"^(?:<context>\s*)?\[(E\d+)\]\s*(.+?)\s*\|\s*English:\s*(.*)$", re.M)
 
 
 class MockLLM(LLM):

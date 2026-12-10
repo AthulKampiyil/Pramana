@@ -7,18 +7,22 @@ Endpoints
     GET  /api/health          -> {"ok": true, "backend": ...}
     GET  /api/meta            -> demo questions, backend, cache info, disclaimer, credits
     POST /api/ask {question}  -> Answer (pramana.schema) as JSON; cached demo answers return instantly
+    POST /api/ask/stream      -> the same answer as it is made, one JSON object per line (NDJSON):
+                                 {"type": "start"|"progress"|"sentence"|"done", "data": …}; "done" holds the Answer
 
 The API returns only what the pipeline produced; it adds no Ayurveda content of its own.
 """
 from __future__ import annotations
 
+import json
 import os
+import queue
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -132,17 +136,26 @@ def _evidence_only(q: str, notice: str) -> dict:
     return {**answer(q, llm=MockLLM(), evidence_only=True, notice=notice).to_dict(), "built_with": ""}
 
 
+def _cached_answer(q: str) -> dict | None:
+    m, answers = cached()
+    hit = answers.get(cache.key(q))
+    if not hit:
+        return None
+    from . import verify
+    verify.explain(hit.verified + hit.unverified, hit.evidence)   # older cache files have no explanations
+    llm_meta = m.get("llm", {})
+    return {**hit.to_dict(), "built_with": f"{llm_meta.get('backend', '?')} on "
+                                           f"{llm_meta.get('device', 'unknown device')}"}
+
+
 @app.post("/api/ask")
 def ask(req: AskRequest):
     q = req.question.strip()
     if not q:
         raise HTTPException(422, "Empty question")
-    m, answers = cached()
-    hit = answers.get(cache.key(q))
+    hit = _cached_answer(q)
     if hit:
-        llm_meta = m.get("llm", {})
-        return {**hit.to_dict(), "built_with": f"{llm_meta.get('backend', '?')} on "
-                                               f"{llm_meta.get('device', 'unknown device')}"}
+        return hit
     if not live_answers():
         return _evidence_only(q, OFFLINE_NOTICE)
     from .pipeline import answer
@@ -161,6 +174,59 @@ def ask(req: AskRequest):
     finally:
         _generate_lock.release()
     return {**res.to_dict(), "built_with": ""}
+
+
+def _line(kind: str, data) -> str:
+    return json.dumps({"type": kind, "data": data}, ensure_ascii=False) + "\n"
+
+
+@app.post("/api/ask/stream")
+def ask_stream(req: AskRequest):
+    """Like /api/ask, but sends the evidence as soon as it is found and each checked sentence as soon as AyurParam
+    writes it (AyurParam takes ~20 s for a whole answer on a laptop GPU). The last line is always "done"."""
+    q = req.question.strip()
+    if not q:
+        raise HTTPException(422, "Empty question")
+
+    def single(answer_dict: dict):
+        yield _line("done", answer_dict)
+
+    hit = _cached_answer(q)
+    if hit:
+        return StreamingResponse(single(hit), media_type="application/x-ndjson")
+    if not live_answers():
+        return StreamingResponse(single(_evidence_only(q, OFFLINE_NOTICE)), media_type="application/x-ndjson")
+
+    def events():
+        try:
+            llm = engine()
+        except Exception as e:  # noqa: BLE001
+            print(f"[pramana] model unavailable: {e!r}", flush=True)
+            yield _line("done", _evidence_only(q, FAILED_NOTICE))
+            return
+        if not _generate_lock.acquire(timeout=float(os.environ.get("PRAMANA_QUEUE_SECONDS", 20))):
+            yield _line("done", _evidence_only(q, BUSY_NOTICE))
+            return
+        out: queue.Queue = queue.Queue()
+
+        def work():   # runs on its own thread, so a visitor who closes the page cannot leave the GPU lock taken
+            from .pipeline import answer
+            try:
+                res = answer(q, llm=llm, on_event=lambda kind, data: out.put(_line(kind, data)))
+                out.put(_line("done", {**res.to_dict(), "built_with": ""}))
+            except Exception as e:  # noqa: BLE001
+                print(f"[pramana] live answer failed: {e!r}", flush=True)
+                out.put(_line("done", _evidence_only(q, FAILED_NOTICE)))
+            finally:
+                _generate_lock.release()
+                out.put(None)
+
+        threading.Thread(target=work, name="pramana-answer", daemon=True).start()
+        while (item := out.get()) is not None:
+            yield item
+
+    return StreamingResponse(events(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 # ---- built React frontend (web/dist), served from the same origin -------------------------------------------

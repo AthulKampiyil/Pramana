@@ -15,6 +15,7 @@ import json
 import sys
 import re
 import time
+from dataclasses import asdict
 
 from . import retrieve, safety, synonyms, translate, verify
 from .textutil import fold, has_devanagari
@@ -43,17 +44,23 @@ SAYS_NOTHING = re.compile(r"^\s*(none\b|n/a\b)|\bnothing (is |was )?(said|mentio
                           r"\b(mention|say|specify|state|describe|discuss|contain|provide|give|indicate)", re.I)
 
 
-def passage_answer(question: str, evidence: list, llm, note: str = "", max_new_tokens: int = 70) -> str:
-    """One prompt per evidence item; keeps the first sentence of each reply, tagged with that item's E-id."""
+def passage_answer(question: str, evidence: list, llm, note: str = "", max_new_tokens: int = 70,
+                   on_sentence=None, on_progress=None) -> str:
+    """One prompt per evidence item; keeps the first sentence of each reply, tagged with that item's E-id.
+    on_progress(i, n) is called before passage i is read; on_sentence(tagged) for each kept sentence (streaming)."""
     from .prompts import passage_prompt
     from .textutil import split_sentences
     out = []
-    for e in evidence:
+    for i, e in enumerate(evidence):
+        if on_progress:
+            on_progress(i, len(evidence))
         reply = llm.generate(passage_prompt(question, e, note), system=None, max_new_tokens=max_new_tokens)
         first = next(iter(split_sentences(reply.strip().splitlines()[0] if reply.strip() else "")), "").strip()
         if not first or SAYS_NOTHING.search(first) or "NONE" in first.upper().split():
             continue
         out.append(first.rstrip(".") + f". [{e.eid}]")
+        if on_sentence:
+            on_sentence(out[-1])
     return " ".join(out) if out else NOT_FOUND_TEXT
 
 
@@ -77,9 +84,12 @@ def model_question(question: str, q, llm, lang: str, translate_hi: bool) -> tupl
 
 
 def answer(question: str, llm: LLM | None = None, include_plain: bool = False, verify_mode: str | None = None,
-           top_k: int | None = None, evidence_only: bool = False, notice: str = "") -> Answer:
+           top_k: int | None = None, evidence_only: bool = False, notice: str = "", on_event=None) -> Answer:
     """Answer a question. evidence_only: retrieve the passages and apply the safety checks, but generate nothing
-    (used when no real model is available, so the mock's stitched text is never shown as an answer)."""
+    (used when no real model is available, so the mock's stitched text is never shown as an answer).
+    on_event(kind, data) streams progress to the app: "start" (the answer so far: evidence, warnings, no
+    sentences), "progress" ({done, total} passages read), "sentence" (one checked sentence, passages mode)."""
+    emit = on_event or (lambda kind, data: None)
     s = get_settings()
     llm = llm or get_llm()
     mode = verify_mode or s.verify
@@ -150,20 +160,40 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
         a.timings = {k: round(v, 3) for k, v in t.items()}
         return a
 
+    emit("start", a.to_dict())
     t2 = time.time()
+    checked, t_check = None, [0.0]
     if not a.evidence:
         a.raw_answer = NOT_FOUND_TEXT
     elif s.answer_mode == "passages":
-        a.raw_answer = passage_answer(asked, a.evidence, llm, note)
+        # each sentence is checked as soon as AyurParam writes it, so the app can show it at once
+        checked, seen = ([], []), set()
+
+        def on_sentence(tagged: str) -> None:
+            tc = time.time()
+            v, u = verify.check(tagged, a.evidence, mode=mode, llm=llm, seen=seen)
+            t_check[0] += time.time() - tc
+            checked[0].extend(v)
+            checked[1].extend(u)
+            for x in v + u:
+                emit("sentence", asdict(x))
+
+        a.raw_answer = passage_answer(asked, a.evidence, llm, note, on_sentence=on_sentence,
+                                      on_progress=lambda i, n: emit("progress", {"done": i, "total": n}))
+        if not (checked[0] or checked[1]):   # nothing kept: the answer is the "not found" sentence
+            checked = None
     else:
         a.raw_answer = llm.generate(prompt, system=SYSTEM)
-    t["generate"] = time.time() - t2
+    t["generate"] = time.time() - t2 - t_check[0]
 
     t3 = time.time()
-    a.verified, a.unverified = verify.check(a.raw_answer, a.evidence, mode=mode, llm=llm)
+    if checked:
+        a.verified, a.unverified = checked
+    else:
+        a.verified, a.unverified = verify.check(a.raw_answer, a.evidence, mode=mode, llm=llm)
     a.not_found = not a.evidence or (not any(x.citations for x in a.verified) and
                                      any("not found" in x.text.lower() for x in a.verified))
-    t["verify"] = time.time() - t3
+    t["verify"] = time.time() - t3 + t_check[0]
 
     if translate_hi:   # a "not found" sentence gets fixed Hindi wording, without a model call
         t5 = time.time()

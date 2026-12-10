@@ -3,27 +3,33 @@ import { factsLabel, weakest } from '../labels'
 import type { Answer, Evidence, Sentence } from '../types'
 import { Chip, StatusBadge } from './Badge'
 import { EvidenceCard } from './EvidenceCard'
+import { Highlight } from './Highlight'
 
 type Tab = 'answer' | 'evidence' | 'disagree' | 'plain'
 
 export function AnswerView({ a, disclaimer }: { a: Answer; disclaimer: string }) {
   const [tab, setTab] = useState<Tab>(a.evidence_only && a.evidence.length ? 'evidence' : 'answer')
   const [flash, setFlash] = useState<string>('')
+  // the sentence the reader clicked: its source passage shows the matching words highlighted
+  const [focus, setFocus] = useState<{ eid: string; words: string[] } | null>(null)
   const cards = useRef<Record<string, HTMLElement | null>>({})
   const ev = useMemo(() => Object.fromEntries(a.evidence.map((e) => [e.eid, e])), [a.evidence])
   const lang = a.language === 'hi' ? 'hi' : undefined
 
   // citation click -> open the evidence tab and bring that card into view
-  const openCitation = (eid: string) => {
+  const openCitation = (eid: string, words: string[] = []) => {
     setTab('evidence')
     setFlash(eid)
+    setFocus({ eid, words })
     requestAnimationFrame(() =>
       requestAnimationFrame(() => cards.current[eid]?.scrollIntoView({ behavior: 'smooth', block: 'center' })),
     )
     window.setTimeout(() => setFlash(''), 1800)
   }
 
-  const src = a.from_cache
+  const src = a.streaming
+    ? `Live · ${a.backend} · writing…`
+    : a.from_cache
     ? `Precomputed · ${a.built_with || a.backend}`
     : a.evidence_only
       ? 'Sources only · no AI answer'
@@ -109,6 +115,7 @@ export function AnswerView({ a, disclaimer }: { a: Answer; disclaimer: string })
                     key={e.eid}
                     e={e}
                     highlighted={flash === e.eid}
+                    marks={focus?.eid === e.eid ? focus.words : undefined}
                     ref={(el) => {
                       cards.current[e.eid] = el
                     }}
@@ -230,16 +237,18 @@ function Stats({ a }: { a: Answer }) {
       </div>
       <div className="stat">
         <div className="n">
-          {secs.toFixed(1)}
-          <small>s</small>
+          {a.streaming ? '…' : secs.toFixed(1)}
+          {!a.streaming && <small>s</small>}
         </div>
-        <div className="t">{a.from_cache ? 'precomputed' : 'answer time'}</div>
+        <div className="t">{a.streaming ? 'still writing' : a.from_cache ? 'precomputed' : 'answer time'}</div>
       </div>
     </div>
   )
 }
 
-function Cites({ s, ev, onCite }: { s: Sentence; ev: Record<string, Evidence>; onCite: (eid: string) => void }) {
+type OnCite = (eid: string, words?: string[]) => void
+
+function Cites({ s, ev, onCite }: { s: Sentence; ev: Record<string, Evidence>; onCite: OnCite }) {
   return (
     <>
       {s.citations.map((c) => {
@@ -254,7 +263,7 @@ function Cites({ s, ev, onCite }: { s: Sentence; ev: Record<string, Evidence>; o
                   (s.cited_by === 'verifier' ? ' · source matched by the verifier, not cited by the model' : '')
                 : 'citation not in the evidence list'
             }
-            onClick={() => e && onCite(c)}
+            onClick={() => e && onCite(c, s.matched)}
             disabled={!e}
           >
             {c}
@@ -266,11 +275,12 @@ function Cites({ s, ev, onCite }: { s: Sentence; ev: Record<string, Evidence>; o
   )
 }
 
-function AnswerPanel(props: { a: Answer; ev: Record<string, Evidence>; onCite: (eid: string) => void }) {
+function AnswerPanel(props: { a: Answer; ev: Record<string, Evidence>; onCite: OnCite }) {
   const { a, ev, onCite } = props
   const lang = a.language === 'hi' ? 'hi' : undefined
   return (
     <>
+      {a.streaming && <Writing a={a} />}
       {a.verified.length ? (
         <div className="answer" lang={lang}>
           <div className="answer-hd">✓ Verified against the sources</div>
@@ -280,6 +290,11 @@ function AnswerPanel(props: { a: Answer; ev: Record<string, Evidence>; onCite: (
               <Cites s={s} ev={ev} onCite={onCite} />
               {s.dose_label && <span className="dose">Classical reference, not a prescription.</span>}
               <English s={s} />
+              {s.why && s.citations.length > 0 && (
+                <button className="why ok" lang="en" onClick={() => onCite(s.citations[0], s.matched)}>
+                  ✓ {s.why} <u>Show the matching words</u>
+                </button>
+              )}
             </p>
           ))}
           {a.hindi_mode === 'translate' && (
@@ -294,7 +309,7 @@ function AnswerPanel(props: { a: Answer; ev: Record<string, Evidence>; onCite: (
             </p>
           )}
         </div>
-      ) : (
+      ) : a.streaming ? null : (
         <div className="alert info">
           <span className="alert-ico" aria-hidden>
             i
@@ -308,20 +323,41 @@ function AnswerPanel(props: { a: Answer; ev: Record<string, Evidence>; onCite: (
       {a.unverified.length > 0 && (
         <details className="unv">
           <summary>
-            <span>Unverified: the verifier could not match these to the evidence</span>
+            <span>Unverified: the verifier caught these, so they are not part of the answer</span>
             <span className="count">{a.unverified.length}</span>
           </summary>
+          <p className="matched-note">
+            Words the cited source does not contain are <mark className="miss">marked</mark>.
+          </p>
           {a.unverified.map((s, i) => (
             <p key={i} className="sent">
-              {s.text}
+              {s.text_en && s.text_en !== s.text ? s.text : <Highlight text={s.text} words={s.missing} cls="miss" />}
               <Cites s={s} ev={ev} onCite={onCite} />
               <English s={s} />
-              <span className="why">{s.reason}</span>
+              <span className="why no" lang="en">
+                ✗ Why not verified: {s.why || s.reason}
+              </span>
             </p>
           ))}
         </details>
       )}
     </>
+  )
+}
+
+/** Shown while the answer streams in: which passage AyurParam is reading now. */
+function Writing({ a }: { a: Answer }) {
+  const p = a.progress
+  return (
+    <div className="loading-row writing" role="status">
+      <span className="spinner" aria-hidden />
+      <span>
+        {p
+          ? `AyurParam is reading source passage ${Math.min(p.done + 1, p.total)} of ${p.total}; each sentence is checked as soon as it is written…`
+          : 'Preparing the answer…'}
+        {a.language === 'hi' && ' Hindi answers are written and checked in English, then translated at the end.'}
+      </span>
+    </div>
   )
 }
 
