@@ -36,6 +36,9 @@ In Render, add the environment variable `BAKE_TEXTS=1`: Render passes a service'
 Docker build as build arguments (check the build log shows the "verses" line).
 
 ## Live AI answers at the finale
+Main plan (10 Dec): AyurParam runs live on our 6 GB laptop GPU with `PRAMANA_VOCAB_ON_CPU=1`; see `changes.md`
+§4. The HPC worker below is the backup.
+
 On the HPC: `sbatch hpc/worker.slurm`, then from the laptop running the app open the SSH tunnel it prints. Run the
 app on that laptop with `PRAMANA_LLM=remote`, `PRAMANA_REMOTE_URL=http://127.0.0.1:8765` and the token from the
 worker's token file. If the worker is slow or down, the app falls back to source passages, never a blank error.
