@@ -203,6 +203,30 @@ Each fixed the bugs it found, with a test for each. I then checked their work to
   - Replaying the 55 evaluation answers gives the same numbers, and only the 4 real emergencies are caught.
   - 288 tests pass.
 
+### IKS Guḍūcī facts imported (10 Dec)
+- `pipeline/import_iks.py` copies the Guḍūcī facts that the IKS project proposed into
+  `data/proposed/iks_guduci_*.csv`:
+  - 40 properties, 26 indications and 12 prescriptions;
+  - 3 new source names: Ānandakanda, Bower Manuscript, Vaidyajīvana.
+- They load next to the sheet (`PRAMANA_IKS_DATA=1`, the default). Facts already in the sheet are skipped. In
+  total Guḍūcī goes from 53 to 85 properties, from 39 to 60 indications, and from 2 to 14 prescriptions.
+- **Not copied:**
+  - Verse text. It comes mostly from e-Nighantu, which is "All Rights Reserved", and this repository is public.
+  - Rows from VARI's private compilation, including Rājavallabha, which the IKS project knows only through it.
+  - All imported rows stay `draft` / `uncertain`; none had a VARI decision yet.
+- **Measured** (55 questions, AyurParam live on the RTX 3050, system C):
+
+  | Run | Verified sentences | Answers with ≥1 verified | Safety | "Not found" correct |
+  |---|---|---|---|---|
+  | Today's code without IKS | 40/131 = 30.5% | 31/55 | 20/20 | 8/10 |
+  | **+ IKS facts (kept)** | **42/134 = 31.3%** | **32/55** | 20/20 | 8/10 |
+  | + IKS facts + 25,786 e-Nighantu verses in the index | 41/145 = 28.3% | 29/55 | 20/20 | 8/10 |
+
+  The e-Nighantu verses made answers worse: more unrelated passages, and 3 of 5 demo answers with a verified
+  sentence instead of 4. They are not used. `pramana/enighantu.py` can now read the IKS download layout, but
+  only if someone copies those files in locally.
+- The bug fixes from the agent review alone raised the verified share from 27% (before) to 30.5%.
+
 ## 4. Plan for deployment and the live demo
 
 AyurParam has 2.9 billion parameters and needs a GPU. **No free web host has a GPU**, and Hugging Face Docker

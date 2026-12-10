@@ -1,0 +1,41 @@
+claim_id,dravya_id,plant_part,property_type,value,context_kalpana,source_id,verse_ref,verse_dev,translation,item_note,status,entered_by
+PC-C1-04-001,guduci,,vipaka,madhura,,KN,oṣadhivarga 9,,,verse word: madhurā pāke,draft,agent
+PC-C1-04-002,guduci,,rasa,kaṣāya,,KN,oṣadhivarga 9,,,verse word: kaṣāyā,draft,agent
+PC-C1-04-003,guduci,,rasa,kaṭu,,KN,oṣadhivarga 9,,,verse word: kaṭukā,draft,agent
+PC-C1-04-004,guduci,,guna,laghu,,KN,oṣadhivarga 9,,,verse word: laghuḥ,draft,agent
+PC-C1-04-005,guduci,,rasa,tikta,,KN,oṣadhivarga 9,,,verse word: tiktā,draft,agent
+PC-C1-04-006,guduci,,karma,saṃgrāhī,,KN,oṣadhivarga 9,,,verse word: saṅgrāhiṇī,draft,agent
+PC-C1-04-007,guduci,,karma,hṛdya,,KN,oṣadhivarga 9,,,verse word: hṛdyā,draft,agent
+PC-C1-04-008,guduci,,karma,balya,,KN,oṣadhivarga 9,,,verse word: balyoṣṇā,draft,agent
+PC-C1-04-009,guduci,,virya,uṣṇa,,KN,oṣadhivarga 9,,,verse word: balyoṣṇā,draft,agent
+PC-C1-04-010,guduci,,karma,agnidīpana,,KN,oṣadhivarga 9,,,verse word: vahnikṛj,draft,agent
+PC-C1-04-011,guduci,,karma,rasāyana,,KN,oṣadhivarga 10,,,verse word: rasāyanī,draft,agent
+PC-C1-04-012,guduci,patra,dosha_karma,tridoṣahara,,KN,oṣadhivarga 11,,,verse word: tridoṣaghnaṃ; the leaf vegetable (amṛtāśākam); the adjectives are neuter and agree with it,draft,agent
+PC-C1-04-013,guduci,patra,rasa,madhura,,KN,oṣadhivarga 11,,,verse word: svādu; the leaf vegetable (amṛtāśākam); the adjectives are neuter and agree with it,draft,agent
+PC-C1-04-014,guduci,patra,guna,laghu,,KN,oṣadhivarga 11,,,verse word: laghu; the leaf vegetable (amṛtāśākam); the adjectives are neuter and agree with it,draft,agent
+PC-C1-04-015,guduci,patra,karma,cakṣuṣya,,KN,oṣadhivarga 11,,,verse word: cakṣuṣyaṃ; the leaf vegetable (amṛtāśākam); the adjectives are neuter and agree with it,draft,agent
+PC-C1-04-016,guduci,patra,karma,agnidīpana,,KN,oṣadhivarga 11,,,verse word: dīpanaṃ; the leaf vegetable (amṛtāśākam); the adjectives are neuter and agree with it,draft,agent
+PC-C1-04-017,guduci,patra,karma,vayaḥsthāpana,,KN,oṣadhivarga 11,,,verse word: vayasaḥ sthāpanaṃ; the leaf vegetable (amṛtāśākam); the adjectives are neuter and agree with it,draft,agent
+PC-C1-04-018,guduci,patra,karma,medhya,,KN,oṣadhivarga 11,,,verse word: medhyam; the leaf vegetable (amṛtāśākam); the adjectives are neuter and agree with it,draft,agent
+PC-C1-04-019,guduci,,rasa,tikta,,DhN,guḍūcyādivarga 6,,,verse word: tiktā; verse 6 starts afresh with guḍūcī (not the svarasa of verse 5),draft,agent
+PC-C1-04-020,guduci,,dosha_karma,kaphahara,,DhN,guḍūcyādivarga 7,,,verse word: kaphavātaghnī,draft,agent
+PC-C1-04-021,guduci,,dosha_karma,vātahara,,DhN,guḍūcyādivarga 7,,,verse word: kaphavātaghnī,draft,agent
+PC-C1-04-022,guduci,,rasa,kaṭu,,DhN,guḍūcyādivarga 8,,,verse word: kaṭūṣṇā; kandodbhavā guḍūcī = the tuberous kind; is it the same dravya? (VARI),uncertain,agent
+PC-C1-04-023,guduci,,virya,uṣṇa,,DhN,guḍūcyādivarga 8,,,verse word: kaṭūṣṇā; kandodbhavā guḍūcī = the tuberous kind; is it the same dravya? (VARI),uncertain,agent
+PC-C1-04-024,guduci,,karma,bhūtaghna,,DhN,guḍūcyādivarga 8,,,verse word: bhūtaghnī; kandodbhavā guḍūcī = the tuberous kind; is it the same dravya? (VARI),uncertain,agent
+PC-C1-04-025,guduci,,karma,valīpalitanāśana,,DhN,guḍūcyādivarga 8,,,verse word: valīpalitanaśinī; kandodbhavā guḍūcī = the tuberous kind; is it the same dravya? (VARI),uncertain,agent
+PC-C1-04-026,guduci,,rasa,kaṭu,,RN,guḍūcyādivarga 18,,,verse word: kaṭūṣṇā; kandodbhavā guḍūcī = the tuberous kind; is it the same dravya? (VARI),uncertain,agent
+PC-C1-04-027,guduci,,virya,uṣṇa,,RN,guḍūcyādivarga 18,,,verse word: kaṭūṣṇā; kandodbhavā guḍūcī = the tuberous kind; is it the same dravya? (VARI),uncertain,agent
+PC-C1-04-028,guduci,,karma,bhūtaghna,,RN,guḍūcyādivarga 18,,,verse word: bhūtaghnī; kandodbhavā guḍūcī = the tuberous kind; is it the same dravya? (VARI),uncertain,agent
+PC-C1-04-029,guduci,,karma,valīpalitanāśana,,RN,guḍūcyādivarga 18,,,verse word: valīpalitanāśinī; kandodbhavā guḍūcī = the tuberous kind; is it the same dravya? (VARI),uncertain,agent
+PC-C1-04-030,guduci,,rasa,kaṭu,,MPN,abhayādivarga 39–40,,,verse word: kaṭukā,draft,agent
+PC-C1-04-031,guduci,,guna,laghu,,MPN,abhayādivarga 39–40,,,verse word: laghvī,draft,agent
+PC-C1-04-032,guduci,,vipaka,madhura,,MPN,abhayādivarga 39–40,,,verse word: svādupākā,draft,agent
+PC-C1-04-033,guduci,,karma,rasāyana,,MPN,abhayādivarga 39–40,,,verse word: rasāyanī,draft,agent
+PC-C1-04-034,guduci,,karma,saṃgrāhī,,MPN,abhayādivarga 39–40,,,verse word: saṅgrāhiṇī,draft,agent
+PC-C1-04-035,guduci,,rasa,kaṣāya,,MPN,abhayādivarga 39–40,,,verse word: kaṣāyoṣṇā,draft,agent
+PC-C1-04-036,guduci,,virya,uṣṇa,,MPN,abhayādivarga 39–40,,,verse word: kaṣāyoṣṇā,draft,agent
+PC-C1-04-037,guduci,,karma,balya,,MPN,abhayādivarga 39–40,,,verse word: balyā,draft,agent
+PC-C1-04-038,guduci,,rasa,tikta,,MPN,abhayādivarga 39–40,,,verse word: tiktā,draft,agent
+PC-C1-04-039,guduci,,karma,agnidīpana,,MPN,abhayādivarga 39–40,,,verse word: agnidīpanī,draft,agent
+PC-C1-04-045,guduci,,karma,vayaḥsthāpana,,CS,Sū 4.18,,,verse word: amṛtā; amṛtā is listed in the group of ten vayaḥsthāpana drugs,draft,agent

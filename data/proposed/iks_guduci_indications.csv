@@ -1,0 +1,27 @@
+ind_id,dravya_id,condition,faculty_affected,source_id,verse_ref,verse_dev,legacy_note,status,entered_by
+IN-C1-05-001,guduci,kuṣṭha,,KN,oṣadhivarga 10,,,draft,agent
+IN-C1-05-002,guduci,krimi,,KN,oṣadhivarga 10,,,draft,agent
+IN-C1-05-003,guduci,chardi,,KN,oṣadhivarga 10,,,draft,agent
+IN-C1-05-004,guduci,dāha,,KN,oṣadhivarga 10,,,draft,agent
+IN-C1-05-005,guduci,vātarakta,,KN,oṣadhivarga 10,,,draft,agent
+IN-C1-05-006,guduci,pāṇḍu,,KN,oṣadhivarga 10,,,draft,agent
+IN-C1-05-007,guduci,jvara,,KN,oṣadhivarga 10,,,draft,agent
+IN-C1-05-008,guduci,āma,,KN,oṣadhivarga 10,,,draft,agent
+IN-C1-05-009,guduci,kāmalā,,KN,oṣadhivarga 10,,,draft,agent
+IN-C1-05-010,guduci,prameha,,KN,oṣadhivarga 10,,,draft,agent
+IN-C1-05-011,guduci,tṛṣṇā,,KN,oṣadhivarga 10,,,draft,agent
+IN-C1-05-012,guduci,kāsa,,KN,oṣadhivarga 10,,,draft,agent
+IN-C1-05-013,guduci,kāmalā,,MPN,abhayādivarga 40,,,draft,agent
+IN-C1-05-014,guduci,kuṣṭha,,MPN,abhayādivarga 40,,,draft,agent
+IN-C1-05-015,guduci,jvara,,MPN,abhayādivarga 40,,,draft,agent
+IN-C1-05-016,guduci,krimi,,MPN,abhayādivarga 40,,,draft,agent
+IN-C1-05-017,guduci,vibandha,,MPN,abhayādivarga 41,,,draft,agent
+IN-C1-05-018,guduci,vātarakta,,MPN,abhayādivarga 41,,,draft,agent
+IN-C1-05-019,guduci,āmavāta,,MPN,abhayādivarga 41,,,draft,agent
+IN-C1-05-024,guduci,vātarakta,,DhN,guḍūcyādivarga 7,,,draft,agent
+IN-C1-05-025,guduci,kaṇḍū,,DhN,guḍūcyādivarga 7,,,draft,agent
+IN-C1-05-026,guduci,visarpa,,DhN,guḍūcyādivarga 7,,,draft,agent
+IN-C1-05-027,guduci,sannipāta,,RN,guḍūcyādivarga 18,,,uncertain,agent
+IN-C1-05-028,guduci,viṣa,,RN,guḍūcyādivarga 18,,,uncertain,agent
+IN-C1-05-029,guduci,jvara,,RN,guḍūcyādivarga 18,,,uncertain,agent
+IN-C1-05-030,guduci,bhūta,,RN,guḍūcyādivarga 18,,,uncertain,agent

@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import html
 import os
+import gzip
 import re
 import sys
 import time
@@ -35,6 +36,39 @@ OUT = SOURCES_DIR / "enighantu"
 BOOKS = {
     "MN": ("", "Madanādi Nighaṇṭu"),
 }
+
+# The IKS project's downloads (data/sources/enighantu/<book>/<chapter>.html.gz, all 25 books): folder -> (source id,
+# name), copied from the IKS repository (pipeline/paryaya/enighantu.py). Local use only: e-Nighantu is "Copyright
+# CCRAS, All Rights Reserved" (research use, cite, don't republish), so these files are never committed and the
+# public server does not download them.
+IKS_BOOKS = {
+    "bhavaprakashanighantu": ("BPN", "Bhāvaprakāśa Nighaṇṭu"),
+    "dhanvantarinighantu": ("DhN", "Dhanvantari Nighaṇṭu"),
+    "kaiyadevanighantu": ("KN", "Kaiyadeva Nighaṇṭu"),
+    "madanapalanighantu": ("MPN", "Madanapāla Nighaṇṭu"),
+    "rajanighantu": ("RN", "Rāja Nighaṇṭu"),
+    "ashtanganighantu": ("AN", "Aṣṭāṅga Nighaṇṭu"),
+    "amarakosha": ("AK", "Amarakośa"),
+    "rajavallabhanighantu": ("RV", "Rājavallabha Nighaṇṭu"),
+    "shodhalanighantu": ("SoN", "Sōḍhala Nighaṇṭu"),
+    "madanadinighantu": ("MaN", "Madanādi Nighaṇṭu"),
+    "camatkaranighantu": ("CaN", "Camatkāra Nighaṇṭu"),
+    "dravyagunasangraha": ("DGS", "Dravyaguṇasaṅgraha"),
+    "nighantushesha": ("NSe", "Nighaṇṭuśeṣa"),
+    "paryayaratnamala": ("PRM", "Paryāyaratnamālā"),
+    "madhavadravyaguna": ("MDG", "Mādhava Dravyaguṇa"),
+    "laghunighantu": ("LaN", "Laghu Nighaṇṭu"),
+    "shabdacandrika": ("ShC", "Śabdacandrikā"),
+    "shivakosha": ("ShK", "Śivakośa"),
+    "sarasvatinighantu": ("SaN", "Sarasvatī Nighaṇṭu"),
+    "siddhamantra": ("SiM", "Siddhamantra"),
+    "siddhasaranighantu": ("SSN", "Siddhasāra Nighaṇṭu"),
+    "soushrutanighatu": ("SauN", "Sauśruta Nighaṇṭu"),
+    "hrdudayadipakanighantu": ("HDN", "Hṛdayadīpaka Nighaṇṭu"),
+    "abhidhanamanjari": ("AbM", "Abhidhānamañjarī"),
+    "abhidhanaratnamala": ("ARM", "Abhidhānaratnamālā"),
+}
+SOURCE_NAMES = {sid: name for sid, name in IKS_BOOKS.values()} | {k: v[1] for k, v in BOOKS.items()}
 
 WORD = re.compile(r'<div id="sloka_trans_\d+" class="hidden">(.*?)</div>', re.S)
 TITLE = re.compile(r'<div id="sthAdhTitle">(.*?)</div>', re.S)
@@ -154,6 +188,11 @@ def load_verses() -> list[EVerse]:
     for f in sorted(OUT.glob("*.html")):
         source = f.name.split("_", 1)[0]
         out += parse_page(f.read_text(encoding="utf-8"), source)
+    for d in sorted(p for p in OUT.iterdir() if p.is_dir() and p.name in IKS_BOOKS):   # the IKS project's layout
+        sid = IKS_BOOKS[d.name][0]
+        for f in sorted(d.glob("*.html.gz")):
+            with gzip.open(f, "rt", encoding="utf-8") as fh:
+                out += parse_page(fh.read(), sid)
     return out
 
 

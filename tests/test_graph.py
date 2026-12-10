@@ -57,13 +57,13 @@ class FakeDriver:
 
 @pytest.fixture(scope="module")
 def sheet():
-    return SheetKB()
+    return SheetKB(iks=False)   # the graph is loaded from the sheet alone
 
 
 @pytest.fixture(scope="module")
 def neo(sheet):
     from pramana.config import get_settings
-    return Neo4jKB(get_settings(), driver=FakeDriver(_records(sheet, HERB)))
+    return Neo4jKB(get_settings(), driver=FakeDriver(_records(sheet, HERB)), iks=False)
 
 
 def test_loader_writes_what_the_reader_needs():

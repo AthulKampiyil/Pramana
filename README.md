@@ -70,5 +70,7 @@ Edit facts in the shared Google Sheet only; E1 commits new downloads of `data/me
 
 Code: MIT ([`LICENSE`](LICENSE)). AyurParam: BharatGen ([model card](https://huggingface.co/bharatgenai/AyurParam)).
 Validated data and the Guḍūcī verse compilation: Vaidyaratnam Ayurveda Research Institute (VARI), used with permission.
+Additional Guḍūcī facts (draft, not yet reviewed): the IKS BG Samvardhan Yojana project's Medhya Rasāyana knowledge
+base (IIIT Kottayam with VARI), imported with `pipeline/import_iks.py` without verse text.
 Texts: SARIT (CC BY-SA 3.0), GRETIL (CC BY-NC-SA 4.0), e-Nighantu / e-Samhita (NIIMH, CCRAS), WHO and NAMASTE
 terminologies. Texts are downloaded at run time and not redistributed.

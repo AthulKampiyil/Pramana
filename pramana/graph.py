@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import logging
 import threading
+import os
 import time
 from functools import lru_cache
 
 import pandas as pd
 
+from .textutil import nfc
 from .config import PROPOSED, SHEET, SYNONYM_CANDIDATES, Settings, get_settings
 
 CLAIM_TABS = ("synonyms", "prescriptions", "properties", "indications")
@@ -30,11 +32,54 @@ def weakest(statuses) -> str:
 class SheetKB:
     name = "sheet"
 
-    def __init__(self, sheet=SHEET):
+    def __init__(self, sheet=SHEET, iks: bool | None = None):
+        self._use_iks = iks
         xl = pd.read_excel(sheet, sheet_name=None, dtype=str)
         self.tabs = {k: v.fillna("").apply(lambda c: c.str.strip()) if len(v) else v.fillna("")
                      for k, v in xl.items()}
         self._cautions = self._load_cautions()
+        self._iks = self._load_iks()
+        if "iks_sources" in self._iks and "sources" in self.tabs:
+            self.tabs["sources"] = pd.concat([self.tabs["sources"], self._iks.pop("iks_sources")], ignore_index=True)
+
+    # same fact from the same book: the sheet row is kept (it may carry VARI's verse text and translation)
+    IKS_KEY = {"properties": ["property_type", "value", "source_id"], "indications": ["condition", "source_id"],
+               "prescriptions": ["formulation", "source_id"]}
+
+    def _load_iks(self) -> dict[str, pd.DataFrame]:
+        """Guḍūcī facts proposed in the IKS project (pipeline/import_iks.py): draft rows, no verse text. Loaded next
+        to the sheet unless PRAMANA_IKS_DATA=0."""
+        use = self._use_iks
+        if use is None:
+            use = os.environ.get("PRAMANA_IKS_DATA", "1").strip().lower() not in ("0", "false", "no", "off")
+        if not use:
+            return {}
+        out: dict[str, pd.DataFrame] = {}
+        for tab, key in self.IKS_KEY.items():
+            f = PROPOSED / f"iks_guduci_{tab}.csv"
+            if not f.exists():
+                continue
+            df = pd.read_csv(f, dtype=str).fillna("").apply(lambda c: c.str.strip())
+            sheet = self.tabs.get(tab)
+            if sheet is not None and len(sheet) and all(k in sheet for k in key + ["dravya_id"]):
+                have = set(map(tuple, sheet[["dravya_id"] + key].map(nfc).values.tolist()))
+                df = df[[tuple(nfc(x) for x in t) not in have for t in df[["dravya_id"] + key].values.tolist()]]
+            out[tab] = df
+        f = PROPOSED / "iks_sources.csv"
+        if out and f.exists():
+            src = pd.read_csv(f, dtype=str).fillna("")
+            known = set(self.tabs.get("sources", pd.DataFrame(columns=["source_id"]))["source_id"])
+            out["iks_sources"] = src[~src["source_id"].isin(known)]
+        return out
+
+    def _iks_rows(self, tab: str, dravya_id: str, include_rejected: bool = False) -> list[dict]:
+        df = self._iks.get(tab)
+        if df is None or not len(df):
+            return []
+        df = df[df["dravya_id"] == dravya_id]
+        if not include_rejected:
+            df = df[df.get("status", "") != "rejected"]
+        return [{**r, "_tab": tab, "origin": "iks"} for r in df.to_dict("records")]
 
     def _load_cautions(self) -> pd.DataFrame:
         if "cautions" in self.tabs:
@@ -47,8 +92,9 @@ class SheetKB:
         return self.tabs["dravyas"].to_dict("records")
 
     def sources(self) -> dict[str, str]:
+        from .enighantu import SOURCE_NAMES   # names of e-Nighantu books that are not in the sheet's tab
         df = self.tabs["sources"]
-        return dict(zip(df["source_id"], df["name"]))
+        return {**SOURCE_NAMES, **dict(zip(df["source_id"], df["name"]))}
 
     def rows(self, tab: str, dravya_id: str, include_rejected: bool = False) -> list[dict]:
         df = self.tabs.get(tab)
@@ -57,7 +103,7 @@ class SheetKB:
         df = df[df["dravya_id"] == dravya_id]
         if not include_rejected and "status" in df:
             df = df[df["status"] != "rejected"]
-        return [{**r, "_tab": tab} for r in df.to_dict("records")]
+        return [{**r, "_tab": tab} for r in df.to_dict("records")] + self._iks_rows(tab, dravya_id, include_rejected)
 
     def cautions(self, dravya_id: str) -> list[dict]:
         df = self._cautions
@@ -111,8 +157,8 @@ class Neo4jKB(SheetKB):
     TAB_OF = {"SynonymClaim": "synonyms", "Prescription": "prescriptions", "PropertyClaim": "properties",
               "IndicationClaim": "indications"}
 
-    def __init__(self, s: Settings, sheet=SHEET, driver=None):
-        super().__init__(sheet)
+    def __init__(self, s: Settings, sheet=SHEET, driver=None, iks: bool | None = None):
+        super().__init__(sheet, iks)
         self.db = s.neo4j_database
         if driver is None:
             from neo4j import GraphDatabase
@@ -169,7 +215,8 @@ class Neo4jKB(SheetKB):
         rows = self._all(dravya_id)
         if rows is None:
             return super().rows(tab, dravya_id, include_rejected)
-        return [r for r in rows if r["_tab"] == tab and (include_rejected or r.get("status") != "rejected")]
+        return ([r for r in rows if r["_tab"] == tab and (include_rejected or r.get("status") != "rejected")]
+                + self._iks_rows(tab, dravya_id, include_rejected))
 
     def cautions(self, dravya_id: str) -> list[dict]:
         """Cautions from the graph; the sheet/CSV ones while the graph has none (no `cautions` tab loaded yet)."""

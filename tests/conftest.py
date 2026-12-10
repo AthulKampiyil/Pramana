@@ -15,4 +15,6 @@ def _isolated_settings(monkeypatch):
     monkeypatch.setenv("PRAMANA_WARMUP", "0")
     # most tests use fake models written for the one-prompt design; test_passages.py covers the default (passages)
     monkeypatch.setenv("PRAMANA_ANSWER_MODE", "answer")
+    # the IKS Guḍūcī rows (data/proposed/iks_*.csv) are tested on their own; other tests use the sheet alone
+    monkeypatch.setenv("PRAMANA_IKS_DATA", "0")
     yield
