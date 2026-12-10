@@ -111,3 +111,17 @@ def test_worker_rejects_bad_input_with_json_errors(worker):
     assert _post(worker, b'"text"') == 400
     assert _post(worker, b'{"prompt": "x"}', token="wrong") == 401
     assert _post(worker, b'{"prompt": "TASK: plain"}') == 200
+
+
+def test_review_sheet_has_a_row_per_sentence(tmp_path):
+    import pandas as pd
+    from pramana.llm import MockLLM
+    from pramana.pipeline import answer
+    a = answer("Which form of Guḍūcī is used for memory?", llm=MockLLM())
+    f = tmp_path / "c.json"
+    cache.save([a], {"status": "test"}, f)
+    out = cache.review_sheet(f)
+    df = pd.read_excel(out, "sentences")
+    assert len(df) == len(a.verified) + len(a.unverified)
+    assert "BAMS_correct (yes/no/partly)" in df.columns
+    assert len(pd.read_excel(out, "questions")) == 1

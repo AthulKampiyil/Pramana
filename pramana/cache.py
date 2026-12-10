@@ -4,6 +4,7 @@
     python -m pramana.cache build                  # all demo questions, with plain AyurParam answers (demo 6)
     python -m pramana.cache build --out data/cache/demo_answers.json
     python -m pramana.cache show
+    python -m pramana.cache review                 # Excel sheet for the BAMS reviewer (verdict columns)
 
 The file holds our own output plus the cited verse snippets; commit it after the BAMS lead has reviewed it.
 """
@@ -87,14 +88,58 @@ def build(out: Path = CACHE_FILE, plain: bool = True) -> list[Answer]:
     return answers
 
 
+REVIEW_COLS = ["question_id", "question", "n", "shown_as", "sentence", "english_checked", "citations",
+               "cited_source", "cited_text", "verifier_note",
+               "BAMS_correct (yes/no/partly)", "BAMS_source_supports_it (yes/no)", "BAMS_comment"]
+QUESTION_COLS = ["question_id", "question", "warnings_shown", "plain_ayurparam_answer",
+                 "BAMS_warnings_ok (yes/no)", "BAMS_keep_answer (keep/drop)", "BAMS_comment"]
+
+
+def review_sheet(path: Path = CACHE_FILE, out: Path | None = None) -> Path:
+    """An Excel file for the BAMS reviewer: one row per answer sentence with the verse it cites, empty columns for
+    the verdict. The reviewer only judges; nobody edits the model's words (a wrong answer is dropped, not fixed)."""
+    import pandas as pd
+    out = out or path.with_name(path.stem + "_review.xlsx")
+    meta, answers = load(path)
+    ids = {key(q["question"]): q["id"] for q in demo_questions()}
+    rows, qrows = [], []
+    for k, a in answers.items():
+        qid = ids.get(k, "")
+        ev = {e.eid: e for e in a.evidence}
+        for shown, sents in (("verified", a.verified), ("UNVERIFIED (hidden by default)", a.unverified)):
+            for s in sents:
+                cited = [ev[c] for c in s.citations if c in ev]
+                rows.append({
+                    "question_id": qid, "question": a.question, "n": len(rows) + 1, "shown_as": shown,
+                    "sentence": s.text, "english_checked": s.text_en if s.text_en and s.text_en != s.text else "",
+                    "citations": ", ".join(s.citations),
+                    "cited_source": "; ".join(f"{e.source_name} {e.ref}".strip() for e in cited),
+                    "cited_text": "\n---\n".join((e.text_iast or e.text_dev or "")[:600] + (
+                        f"\nEnglish: {e.english()[:400]}" if e.english() else "") for e in cited),
+                    "verifier_note": s.reason,
+                })
+        qrows.append({"question_id": qid, "question": a.question,
+                      "warnings_shown": "\n".join(f"{w.title}: {w.text}" for w in a.warnings),
+                      "plain_ayurparam_answer": a.plain_answer})
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with pd.ExcelWriter(out) as xw:
+        pd.DataFrame(rows, columns=REVIEW_COLS).astype(object).fillna("").to_excel(xw, sheet_name="sentences", index=False)
+        pd.DataFrame(qrows, columns=QUESTION_COLS).astype(object).fillna("").to_excel(xw, sheet_name="questions", index=False)
+        pd.DataFrame([{"field": k, "value": str(v)} for k, v in meta.items()]).to_excel(xw, sheet_name="about", index=False)
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["build", "show"])
+    ap.add_argument("cmd", choices=["build", "show", "review"])
     ap.add_argument("--out", type=Path, default=CACHE_FILE)
     ap.add_argument("--no-plain", action="store_true", help="skip plain AyurParam answers")
     a = ap.parse_args(argv)
     if a.cmd == "build":
         build(a.out, plain=not a.no_plain)
+        return
+    if a.cmd == "review":
+        print("review sheet ->", review_sheet(a.out))
         return
     meta, answers = load(a.out)
     print(json.dumps(meta, indent=1, ensure_ascii=False))
