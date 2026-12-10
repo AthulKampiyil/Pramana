@@ -20,8 +20,9 @@ from .textutil import CITE_ITEM, content_words, fold, folded_content, split_sent
 CITE = re.compile(rf"[\[(]\s*({CITE_ITEM}(?:\s*[,;]\s*{CITE_ITEM})*)\s*[\])]")
 RANGE = re.compile(r"E(\d+)\s*[-–]\s*E?(\d+)")
 NOT_FOUND = ("not found in the texts", "texts available to pramāṇa", "ग्रंथों में नहीं")
-DOSE_WORDS = re.compile(r"\b(dose|dosage|parts?|pala|karṣa|karsa|māṣa|masa|tolā|gram|grams|mg|ml|yathāgni|yathābalam"
-                        r"|मात्रा|ग्राम)\b|\d+\s*(?:g|mg|ml)\b", re.I)
+# Devanagari words stay outside \b: a final vowel sign (मात्रा) is not a word character, so \b never matches after it
+DOSE_WORDS = re.compile(r"\b(dose|dosage|parts?|pala|karṣa|karsa|māṣa|masa|tolā|gram|grams|mg|ml|yathāgni|yathābalam)\b"
+                        r"|मात्रा|ग्राम|\d+\s*(?:g|mg|ml)\b", re.I)
 SUPPORT_MIN = 0.5
 MATCH_MIN_WORDS = 2      # a verifier-matched source needs 2+ shared content words ("kalka is medhya" is not enough)
 IGNORE = {"gives", "says", "source", "sources", "guduci", "pramana", "e",
@@ -76,17 +77,26 @@ def overlap(sentence: str, evs: list[Evidence]) -> float:
     return overlap_hits(sentence, evs)[0]
 
 
+def _apostrophes(text: str) -> str:
+    """Curly apostrophes as straight ones: "can’t" must meet the same negation check as "can't"."""
+    return text.replace("\u2019", "'").replace("\u2018", "'").replace("\u02bc", "'")
+
+
 TBD = re.compile(r"\(?\s*verse\s+no\.?\s*TBD\s*\)?", re.I)
 
 
 def claim_text(sentence: str, evs: list[Evidence]) -> str:
     """The sentence without its citations and without the names / refs of the sources it mentions: "Caraka Saṃhitā
     Ci 1.3.30 says …" must not count the book's own name as support for the claim (review, 10 Dec 2026)."""
-    t = TBD.sub(" ", strip_citations(sentence))
+    t = TBD.sub(" ", _apostrophes(strip_citations(sentence)))
     for e in evs:
-        for part in sorted({TBD.sub(" ", e.source_name).strip(), e.ref.strip()}, key=len, reverse=True):
+        name, ref = TBD.sub(" ", e.source_name).strip(), e.ref.strip()
+        # a ref with no letters ("30") is removed only right after the source's name, never as a bare number
+        parts = {name} | ({f"{name} {ref}"} if name and ref else set()) | ({ref} if re.search(r"[^\W\d_]", ref) else set())
+        for part in sorted(parts, key=len, reverse=True):
             if len(part) > 1:
-                t = re.sub(re.escape(part), " ", t, flags=re.I)
+                # whole words only: a ref "30" must not hide the 30 of "300 g", nor "Ci 1.3" the start of "Ci 1.3.30"
+                t = re.sub(rf"(?<![\w.]){re.escape(part)}(?![\w]|\.\d)", " ", t, flags=re.I)
     return " ".join(t.split())
 
 
@@ -139,6 +149,8 @@ _DEV_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 def _numbers(text: str) -> set[str]:
     t = text.translate(_DEV_DIGITS).lower()
     out = set(re.findall(r"\d+(?:\.\d+)?", t))
+    # "one of the medhya rasāyanas", "one such": "one" here picks an item, it is not a quantity
+    t = re.sub(r"\bone (of|such|another)\b", " ", t)
     out |= {v for k, v in NUMBER_WORDS.items() if re.search(rf"\b{k}\b", t)}
     return out
 
@@ -172,12 +184,13 @@ def added_qualifiers(sentence: str, evs: list[Evidence]) -> list[str]:
     must occur in the evidence within a few words of one of the 3 content words that follow it in the sentence
     ("not medhya" is not licensed by "…medhya; it should not be taken with fish")."""
     claim = claim_text(sentence, evs)
-    ev_words = [fold(w) for w in words(" ".join(e.all_text() for e in evs))]
+    # "can't" is one word on both sides (words() would split it into "can" + "t", so it could never be found)
+    ev_words = [fold(w) for w in words(_apostrophes(" ".join(e.all_text() for e in evs)).replace("'", ""))]
     out = set()
     for m in QUALIFIERS.finditer(claim):
         q = m.group(0).strip().lower()
         after = [fold(w) for w in content_words(claim[m.end():])][:3]
-        qf = fold(q)
+        qf = fold(q.replace("'", ""))
         spots = [i for i, w in enumerate(ev_words) if w == qf]
         near = any(any(w[:5] == a[:5] for w in ev_words[max(0, i - 2):i + 7]) for i in spots for a in after)
         if not spots or (after and not near):

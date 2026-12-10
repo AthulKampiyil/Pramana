@@ -12,6 +12,7 @@ so anything else in the database is left alone.
 """
 import argparse
 import sys
+import unicodedata
 from collections import Counter
 from pathlib import Path
 
@@ -63,7 +64,8 @@ def load_sheet(path):
     data = {}
     for k, v in xl.items():
         v = v.fillna("")
-        data[k] = v.apply(lambda col: col.str.strip()) if len(v) else v
+        # NFC: a value pasted as NFD (macOS) would miss the vocab and the opposite pairs below (review, 10 Dec 2026)
+        data[k] = v.apply(lambda col: col.map(lambda x: unicodedata.normalize("NFC", x).strip())) if len(v) else v
     return data
 
 
@@ -128,7 +130,10 @@ def validate(data):
 
     # one id space in the graph (Claim.id is unique across all claim types): a clash would break the load halfway
     seen: dict[str, str] = {}
-    for tab, idcol in CLAIM_TABS.items():
+    id_tabs = dict(CLAIM_TABS)
+    if "cautions" in data and "caution_id" in data["cautions"].columns:
+        id_tabs["cautions"] = "caution_id"     # loaded as :Claim:CautionClaim, so the same id space
+    for tab, idcol in id_tabs.items():
         for v in data[tab][idcol]:
             if v and v in seen and seen[v] != tab:
                 errors.append(f"{tab}: {idcol} '{v}' is also used in {seen[v]}")

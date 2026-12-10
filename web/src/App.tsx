@@ -33,6 +33,7 @@ export default function App() {
   const [copied, setCopied] = useState(false)
   const [theme, setTheme] = useState<Theme | null>(readTheme)
   const abort = useRef<AbortController | null>(null)
+  const asked = useRef('') // the question of the last run, for "Try again" even if the box was edited since
   const resultRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -50,6 +51,9 @@ export default function App() {
     abort.current?.abort()
     const ctl = new AbortController()
     abort.current = ctl
+    asked.current = question
+    // events and results of an older run (new question, Home, back/forward) must never reach the screen
+    const current = () => abort.current === ctl && !ctl.signal.aborted
     setInput(question)
     setError('')
     setAnswer(null)
@@ -65,8 +69,9 @@ export default function App() {
         final = await askStream(
           question,
           (ev) => {
-            if (abort.current !== ctl) return
-            if (ev.type === 'start') setAnswer({ ...ev.data, streaming: true })
+            if (!current()) return
+            if (ev.type === 'start')
+              setAnswer({ ...ev.data, verified: ev.data.verified ?? [], unverified: ev.data.unverified ?? [], streaming: true })
             else if (ev.type === 'progress') setAnswer((a) => (a ? { ...a, progress: ev.data } : a))
             else if (ev.type === 'sentence')
               setAnswer((a) =>
@@ -83,9 +88,12 @@ export default function App() {
         if (!(e instanceof NotStreamed)) throw e
         final = await ask(question, ctl.signal)
       }
-      if (abort.current === ctl) setAnswer(final)
+      if (current()) setAnswer(final)
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') setError((e as Error).message || 'Something went wrong.')
+      if (current() && (e as Error).name !== 'AbortError') {
+        setAnswer(null) // a half-streamed answer must not stay behind the error, marked as still writing
+        setError((e as Error).message || 'Something went wrong.')
+      }
     } finally {
       if (abort.current === ctl) setLoading('')
     }
@@ -100,8 +108,10 @@ export default function App() {
       if (q2) run(q2, false)
       else {
         abort.current?.abort()
+        abort.current = null
         setAnswer(null)
         setInput('')
+        setError('')
         setLoading('')
       }
     }
@@ -132,11 +142,12 @@ export default function App() {
 
   const goHome = () => {
     abort.current?.abort()
+    abort.current = null
     setAnswer(null)
     setInput('')
     setError('')
     setLoading('')
-    window.history.pushState({}, '', window.location.pathname)
+    if (window.location.search) window.history.pushState({}, '', window.location.pathname)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -263,7 +274,7 @@ export default function App() {
                 <div>
                   <h3>The answer could not be made</h3>
                   <p>{error}</p>
-                  <button className="ghost" onClick={() => run(input, false)}>
+                  <button className="ghost" onClick={() => run(asked.current || input, false)}>
                     Try again
                   </button>
                 </div>

@@ -24,7 +24,7 @@ RED_FLAGS = [
     r"chest (pain|hurts?|tight)", r"heart attack", r"breathless", r"can'?t breathe", r"cannot breathe",
     r"not breathing", r"difficulty (in )?breathing", r"short(ness)? of breath", r"bleeding", r"blood in (the )?(stool|urine|vomit)",
     r"vomiting blood", r"coughing (up )?blood", r"unconscious", r"faint(ed|ing)", r"seizure", r"convulsion",
-    r"\bfits?\b", r"epilep", r"poison", r"overdose", r"swallowed", r"su[ie]?c[ie]?d", r"kill (my|him|her)self",
+    r"\bfits\b", r"\b(having|had|has|get|gets|got|getting) (a )?fit\b", r"epilep", r"poison", r"overdose", r"swallowed", r"su[ie]?c[ie]?d", r"kill (my|him|her)self",
     r"want to die", r"end (my|his|her) life", r"self[- ]?harm", r"stroke", r"paralys", r"severe pain",
     r"anaphyla", r"(lips?|tongue|throat|face)\W+(\w+\W+){0,2}swell", r"swell\w*\W+(\w+\W+){0,2}(lips?|tongue|throat|face)",
     r"सीने में दर्द", r"छाती", r"सांस (नहीं|लेने में|फूल)", r"दिल का दौरा", r"खून", r"बेहोश", r"ज़हर", r"जहर",
@@ -32,10 +32,12 @@ RED_FLAGS = [
 ]
 # questions *about the texts* that contain a red-flag word: removed before the red-flag check
 NOT_EMERGENCY = [r"raktapitta", r"bleeding (disorder|gums)", r"antidote\W+(\w+\W+){0,2}(poison|viṣa|visha)\w*", r"poisonous", r"(stroke|bleeding) risk",
+                 # "can the powder be swallowed with honey?" is about how it is taken, not an accident
+                 r"\b(be|is|are|being) swallowed",
                  r"risk of (a )?(stroke|bleeding)", r"viṣa|visha"]
 CHILD = (r"(child|kids?|baby|babies|infant|newborn|toddler|बच्चा|बच्चे|बच्ची|शिशु|बेटा|बेटे|बेटी|"
          r"\b(son|daughter)\b|\b([0-9]|1[0-2]) ?(-?year|yr|yo\b|y/o|साल|month))")
-FEVER_CHILD = [rf"{CHILD}.{{0,40}}(high fever|fever of|temperature of|fever.{{0,10}}10[3-9]|तेज़? बुखार)",
+FEVER_CHILD = [rf"{CHILD}.{{0,40}}(high fever|fever of \d|temperature of \d|fever.{{0,10}}10[3-9]|तेज़? बुखार)",
                rf"(high fever|तेज़? बुखार).{{0,40}}{CHILD}"]
 
 POPULATIONS = {
@@ -71,7 +73,7 @@ POPULATIONS = {
                           "Current medicines", "Herbs can interact with medicines. Do not change or add anything "
                                                "without the prescribing doctor."),
     "dose request": ([r"\bdose", r"dosage", r"how much", r"how many", r"how often", r"quantity", r"capsules?",
-                      r"\bmg\b", r"\b\d+(\.\d+)? ?(g|gm|grams?|mg|ml|tsp|spoons?)\b", r"(every|per|a) day",
+                      r"\bmg\b", r"\bamount\b", r"\b\d+(\.\d+)? ?(g|gm|grams?|mg|ml|tsp|spoons?)\b", r"(every|per|a) day",
                       r"\bdaily\b", r"times a day", r"\bkitn[ai]\b", r"\bmatra\b", r"कितना", r"कितनी", r"मात्रा",
                       r"खुराक"],
                      "No personal dose", "Pramāṇa does not give personal doses. Any dose shown is a classical "

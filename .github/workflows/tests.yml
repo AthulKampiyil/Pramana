@@ -53,9 +53,19 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build the image
         run: docker build -t pramana .
-      - name: Start it and check health (sheet + cached answers, no texts)
+      - name: Start it like Render does ($PORT, 512 MB) and check health (sheet + cached answers, no texts)
         run: |
-          docker run -d --name p -p 7860:7860 -e PRAMANA_FETCH_TEXTS=0 pramana
+          docker run -d --name p -m 512m -e PORT=10000 -p 7860:10000 -e PRAMANA_FETCH_TEXTS=0 pramana
           for i in $(seq 30); do curl -fs localhost:7860/api/health && break; sleep 2; done
+          curl -fs localhost:7860/api/health
           curl -fs localhost:7860/api/meta > /dev/null
-          docker logs p
+          curl -fs localhost:7860/ | grep -q '<div id="root"'
+      - name: A question gets an answer, and the stream ends with "done"
+        run: |
+          body='{"question": "What is the rasa of Guḍūcī satva?"}'
+          curl -fs -m 120 -H 'content-type: application/json' -d "$body" localhost:7860/api/ask | grep -q '"evidence"'
+          curl -fs -m 120 -H 'content-type: application/json' -d "$body" localhost:7860/api/ask/stream \
+            | tail -n 1 | grep -q '"type": "done"'
+      - name: Container logs
+        if: always()
+        run: docker logs p || true

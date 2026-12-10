@@ -14,7 +14,7 @@ will deploy the app and give the live demo at IIT Bombay on 16 Dec.
   sentences that cite a source from 26% to **94%**, and the share the checker verifies from 4% to **27%**.
 - The app can be **published for free on Render**. Without a GPU it shows the source passages and safety
   checks, plus answers we cached in advance (after our BAMS teammate checks them).
-- Tests: **211 pass**, 5 skipped. `python pipeline/build_kb.py --check` is clean. The web build passes.
+- Tests: **288 pass**, 5 skipped. `python pipeline/build_kb.py --check` is clean. The web build passes.
 
 ---
 
@@ -154,6 +154,54 @@ sentences, verifies 27%, never gives a personal dose, passed every safety test, 
     118 sentences (24% → 25%), so the published numbers stay.
 - Old documents updated: `docs/STATUS.md`, `README.md`, and in `docs/finale.md` the demo script, backups and
   checklist.
+
+### Whole-code review by 4 parallel agents (10 Dec): 45 bugs fixed
+Four review agents each owned one part of the code (answer path, search and data, serving and deployment, web app).
+Each fixed the bugs it found, with a test for each. I then checked their work together.
+- **Answer path (11):**
+  - False emergencies on normal questions: "a good fit for memory", "can the powder be swallowed", "fever of pitta type".
+  - Two verifier holes that let added claims pass: a dose like "30 g" when a verse ref contains 30, and "can’t" written
+    with a curly apostrophe.
+  - "one of the medhya rasāyanas" was wrongly read as the number 1.
+  - "मात्रा" was never seen as a dose word.
+  - A model reply of "NONE." was kept as a sentence.
+  - The Hindi path hid extra claims, and lost the answer when translation failed.
+- **Search and data (9):**
+  - "vaccine" was read as the herb Vacā.
+  - Concept words matched inside other words ("spiritual" got the form and season concepts).
+  - The same verse could appear twice in the evidence.
+  - Threads raced while building the index.
+  - A paused AuraDB was asked 5 times per answer.
+  - A half-downloaded chapter was treated as done.
+  - The sheet check missed some problems.
+  - Romanised Hindi "yaad" (memory) and "dimag" (mind) are now understood as question words.
+- **Serving and deployment (13):**
+  - The model's stop tokens were ignored, so generation ran to the token limit.
+  - One out-of-memory error switched off the fast generation loop for good.
+  - A dead remote worker made every call wait 180 s.
+  - A bare 500 error, or a stream with no end, when both the answer and the fallback failed.
+  - No limit on request size.
+  - Requests hung while the model was loading.
+  - One bad cache entry broke the whole page.
+  - A folder path leaked in `/api/meta`.
+  - `index.html` was cached, so a redeploy could show a blank page.
+  - The CI Docker job now runs like Render (`PORT`, 512 MB).
+- **Web app (10):**
+  - The last line of a stream was dropped.
+  - An old answer could appear after Home or Back.
+  - Abort listeners leaked.
+  - The tab stayed on Answer when the result was sources only.
+  - Highlighting failed on decomposed accents.
+  - The highlight was nearly invisible in dark mode and on a projector.
+  - Keyboard and screen-reader support for the tabs was added.
+- **Added by me after the review:**
+  - A time limit per live answer (`PRAMANA_ANSWER_SECONDS`, default 150; the sentences written so far are kept).
+  - A visitor who closes the page now frees the GPU after the current passage.
+  - Unreviewed herb names must be spelled as written ("China" is no longer read as *chinnā*).
+- **Checked:**
+  - The 5 demo answers, regenerated live on the RTX 3050, are word-for-word identical to the cached ones.
+  - Replaying the 55 evaluation answers gives the same numbers, and only the 4 real emergencies are caught.
+  - 288 tests pass.
 
 ## 4. Plan for deployment and the live demo
 

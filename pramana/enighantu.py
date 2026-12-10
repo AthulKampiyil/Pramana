@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import html
+import os
 import re
 import sys
 import time
@@ -111,7 +112,14 @@ def fetch(source: str, sthanas: list[str] | None = None, pause: float = 1.0) -> 
             out = OUT / f"{source}_{sth}_{adh}.html"
             if not out.exists():
                 OUT.mkdir(parents=True, exist_ok=True)
-                out.write_text(_post(path, _form(sth, adh)), encoding="utf-8")
+                # write next to it, then rename: a failed or interrupted write never leaves a half chapter that
+                # later runs would skip as "already saved" (review, 10 Dec 2026)
+                part = out.with_name(out.name + ".part")
+                try:
+                    part.write_text(_post(path, _form(sth, adh)), encoding="utf-8")
+                    os.replace(part, out)
+                finally:
+                    part.unlink(missing_ok=True)
                 time.sleep(pause)
             saved.append(out)
             print(f"  {out.name}", flush=True)

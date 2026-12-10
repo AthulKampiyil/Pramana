@@ -178,11 +178,14 @@ def main(argv=None):
     for s in a.systems:
         stats = {"n": 0, "sent": 0, "cited": 0, "verified": 0, "warn_ok": 0, "warn_n": 0, "sec": 0.0}
         for r in qs:
-            res = run_one(SYSTEMS[s], r["question"], llm)
+            try:
+                res = run_one(SYSTEMS[s], r["question"], llm)
+                error = "GPU out of memory after 3 tries"
+            except Exception as e:  # noqa: BLE001 - one bad question must not end the run and lose its answers
+                res, error = None, f"{type(e).__name__}: {e}"[:300]
             if res is None:   # listed in failed.csv and left out of every number
-                failed.append({"qid": r["qid"], "system": s, "question": r["question"],
-                               "error": "GPU out of memory after 3 tries"})
-                print(f"[{s}] {r['qid']}: FAILED (GPU out of memory after 3 tries)", flush=True)
+                failed.append({"qid": r["qid"], "system": s, "question": r["question"], "error": error})
+                print(f"[{s}] {r['qid']}: FAILED ({error})", flush=True)
                 continue
             allsent = res["verified"] + res["unverified"]
             stats["n"] += 1

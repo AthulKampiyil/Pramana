@@ -24,10 +24,17 @@ def _load_dotenv(path: Path = ROOT / ".env") -> None:
         return
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
+        if line.startswith("export "):
+            line = line[7:].lstrip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         k, v = line.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+        v = v.strip()
+        if v[:1] in ('"', "'") and v[1:].find(v[0]) >= 0:   # quoted: the text between the quotes, as written
+            v = v[1:1 + v[1:].find(v[0])]
+        else:   # unquoted: "PRAMANA_LLM=local  # GPU laptop" means "local", as in a shell
+            v = v.split(" #", 1)[0].split("\t#", 1)[0].strip()
+        os.environ.setdefault(k.strip(), v)
 
 
 def _int(name: str, default: int, lo: int = 1, hi: int = 1_000_000) -> int:
@@ -89,13 +96,13 @@ def get_settings(**overrides) -> Settings:
     _load_dotenv()
     e = os.environ.get
     s = Settings(
-        llm=e("PRAMANA_LLM", "mock").lower(),
+        llm=e("PRAMANA_LLM", "mock").strip().lower(),
         model=e("PRAMANA_MODEL", "bharatgenai/AyurParam"),
         model_revision=e("PRAMANA_MODEL_REVISION") or None,
         model_path=e("PRAMANA_MODEL_PATH") or None,
         load_4bit=e("PRAMANA_LOAD_4BIT", "0").lower() in ("1", "true", "yes", "on"),
         vocab_on_cpu=e("PRAMANA_VOCAB_ON_CPU", "0").lower() in ("1", "true", "yes", "on"),
-        device=e("PRAMANA_DEVICE", "auto").lower(),
+        device=e("PRAMANA_DEVICE", "auto").strip().lower(),
         max_new_tokens=_int("PRAMANA_MAX_NEW_TOKENS", 200, 16, 2048),
         context_tokens=_int("PRAMANA_CONTEXT_TOKENS", 2048, 256),
         max_prompt_tokens=_int("PRAMANA_MAX_PROMPT_TOKENS", 1600, 128),
@@ -105,18 +112,18 @@ def get_settings(**overrides) -> Settings:
         worker_host=e("PRAMANA_WORKER_HOST", "127.0.0.1"),
         worker_port=_int("PRAMANA_WORKER_PORT", 8765, 1, 65535),
         embed_model=e("PRAMANA_EMBED_MODEL", ""),
-        verify=e("PRAMANA_VERIFY", "overlap").lower(),
+        verify=e("PRAMANA_VERIFY", "overlap").strip().lower(),
         top_k=_int("PRAMANA_TOP_K", 8, 1, 50),
-        evidence_style=e("PRAMANA_EVIDENCE", "compact").lower(),
-        answer_mode=e("PRAMANA_ANSWER_MODE", "passages").lower(),
+        evidence_style=e("PRAMANA_EVIDENCE", "compact").strip().lower(),
+        answer_mode=e("PRAMANA_ANSWER_MODE", "passages").strip().lower(),
         compact_k=_int("PRAMANA_COMPACT_K", 5, 1, 50),
         compact_chars=_int("PRAMANA_COMPACT_CHARS", 350, 80, 5000),
         neo4j_uri=e("NEO4J_URI", ""),
         neo4j_user=e("NEO4J_USER") or e("NEO4J_USERNAME") or "neo4j",
         neo4j_password=e("NEO4J_PASSWORD", ""),
         neo4j_database=e("NEO4J_DATABASE", "neo4j"),
-        kb=e("PRAMANA_KB", "auto").lower(),
-        hindi=e("PRAMANA_HINDI", "translate").lower(),
+        kb=e("PRAMANA_KB", "auto").strip().lower(),
+        hindi=e("PRAMANA_HINDI", "translate").strip().lower(),
     )
     for k, v in overrides.items():
         setattr(s, k, v)

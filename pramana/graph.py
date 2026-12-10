@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from functools import lru_cache
 
 import pandas as pd
@@ -119,6 +120,11 @@ class Neo4jKB(SheetKB):
             driver.verify_connectivity()
         self.driver = driver
         self._claims: dict[str, list[dict]] = {}
+        self._down_until = 0.0
+
+    # After a failed query, answer from the sheet for this long before asking the database again: one answer reads
+    # four tabs, and a paused AuraDB would otherwise cost four timeouts per answer (review, 10 Dec 2026).
+    RETRY_AFTER = 60.0
 
     def close(self) -> None:
         self.driver.close()
@@ -145,13 +151,18 @@ class Neo4jKB(SheetKB):
     def _all(self, dravya_id: str) -> list[dict] | None:
         """All claims of a herb from the graph (cached), or None when the graph cannot be reached right now."""
         if dravya_id not in self._claims:
+            if time.monotonic() < self._down_until:
+                return None
             try:
                 recs, _, _ = self.driver.execute_query(self.QUERY, d=dravya_id, database_=self.db)
             except Exception as e:  # noqa: BLE001 - AuraDB paused / network: answer from the sheet this time
                 log.warning("Neo4j query failed (%s); using the data sheet for this answer", e)
                 KB_STATUS.update(backend="sheet", reason=f"Neo4j query failed: {type(e).__name__}")
+                self._down_until = time.monotonic() + self.RETRY_AFTER
                 return None
             self._claims[dravya_id] = [row for r in recs if (row := self.row_from_record(r, dravya_id))]
+        # the graph answered (now or earlier): say so again after a passing failure
+        KB_STATUS.update(backend="neo4j", reason="connected")
         return self._claims[dravya_id]
 
     def rows(self, tab: str, dravya_id: str, include_rejected: bool = False) -> list[dict]:
@@ -162,10 +173,13 @@ class Neo4jKB(SheetKB):
 
     def cautions(self, dravya_id: str) -> list[dict]:
         """Cautions from the graph; the sheet/CSV ones while the graph has none (no `cautions` tab loaded yet)."""
+        if time.monotonic() < self._down_until:
+            return super().cautions(dravya_id)
         try:
             recs, _, _ = self.driver.execute_query(self.CAUTIONS, d=dravya_id, database_=self.db)
         except Exception as e:  # noqa: BLE001
             log.warning("Neo4j cautions query failed (%s); using the sheet", e)
+            self._down_until = time.monotonic() + self.RETRY_AFTER
             return super().cautions(dravya_id)
         rows = [{**dict(r["c"]), "caution_id": r["c"].get("id", ""), "dravya_id": dravya_id,
                  "source_id": r["source_id"] or "", "verse_ref": r["verse_ref"] or ""} for r in recs]

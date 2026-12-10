@@ -45,23 +45,35 @@ SAYS_NOTHING = re.compile(r"^\s*(none\b|n/a\b)|\bnothing (is |was )?(said|mentio
 
 
 def passage_answer(question: str, evidence: list, llm, note: str = "", max_new_tokens: int = 70,
-                   on_sentence=None, on_progress=None) -> str:
+                   on_sentence=None, on_progress=None, should_stop=None) -> str:
     """One prompt per evidence item; keeps the first sentence of each reply, tagged with that item's E-id.
-    on_progress(i, n) is called before passage i is read; on_sentence(tagged) for each kept sentence (streaming)."""
+    on_progress(i, n) is called before passage i is read; on_sentence(tagged) for each kept sentence (streaming).
+    should_stop() is checked before each passage: the visitor left, or the time limit is reached. The sentences
+    written so far are kept."""
     from .prompts import passage_prompt
     from .textutil import split_sentences
     out = []
     for i, e in enumerate(evidence):
+        if should_stop and should_stop():
+            break
         if on_progress:
             on_progress(i, len(evidence))
         reply = llm.generate(passage_prompt(question, e, note), system=None, max_new_tokens=max_new_tokens)
         first = next(iter(split_sentences(reply.strip().splitlines()[0] if reply.strip() else "")), "").strip()
-        if not first or SAYS_NOTHING.search(first) or "NONE" in first.upper().split():
+        if not first or SAYS_NOTHING.search(first) or "NONE" in re.findall(r"\w+", first.upper()):   # "NONE." too
             continue
         out.append(first.rstrip(".") + f". [{e.eid}]")
         if on_sentence:
             on_sentence(out[-1])
     return " ".join(out) if out else NOT_FOUND_TEXT
+
+
+def _answer_seconds() -> float:
+    import os
+    try:
+        return max(10.0, float(os.environ.get("PRAMANA_ANSWER_SECONDS", "150")))
+    except ValueError:
+        return 150.0
 
 
 def model_question(question: str, q, llm, lang: str, translate_hi: bool) -> tuple[str, str]:
@@ -84,7 +96,8 @@ def model_question(question: str, q, llm, lang: str, translate_hi: bool) -> tupl
 
 
 def answer(question: str, llm: LLM | None = None, include_plain: bool = False, verify_mode: str | None = None,
-           top_k: int | None = None, evidence_only: bool = False, notice: str = "", on_event=None) -> Answer:
+           top_k: int | None = None, evidence_only: bool = False, notice: str = "", on_event=None,
+           cancel=None) -> Answer:
     """Answer a question. evidence_only: retrieve the passages and apply the safety checks, but generate nothing
     (used when no real model is available, so the mock's stitched text is never shown as an answer).
     on_event(kind, data) streams progress to the app: "start" (the answer so far: evidence, warnings, no
@@ -108,6 +121,7 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
     t["safety_in"] = time.time() - t0
     if emergency:
         a.emergency, a.warnings = True, warnings
+        t["total"] = time.time() - t0
         a.timings = {k: round(v, 3) for k, v in t.items()}
         return a
 
@@ -120,7 +134,8 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
         a.raw_answer, a.not_found = NOT_FOUND_TEXT, True
         a.verified, a.unverified = verify.check(NOT_FOUND_TEXT, [], mode="overlap")
         a.warnings = warnings
-        a.timings = {"total": round(time.time() - t0, 3)}
+        t["total"] = time.time() - t0
+        a.timings = {k: round(v, 3) for k, v in t.items()}
         return a
     translate_hi = q.language == "hi" and s.hindi != "direct"
     if q.language == "hi":
@@ -178,8 +193,23 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
             for x in v + u:
                 emit("sentence", asdict(x))
 
+        # PRAMANA_ANSWER_SECONDS: a slow worker must not hold the GPU for minutes; cancel(): the visitor left
+        limit = _answer_seconds()
+        stopped = []
+
+        def should_stop() -> bool:
+            if cancel is not None and cancel():
+                stopped.append("cancelled")
+            elif time.time() - t2 > limit:
+                stopped.append("time")
+            return bool(stopped)
+
         a.raw_answer = passage_answer(asked, a.evidence, llm, note, on_sentence=on_sentence,
-                                      on_progress=lambda i, n: emit("progress", {"done": i, "total": n}))
+                                      on_progress=lambda i, n: emit("progress", {"done": i, "total": n}),
+                                      should_stop=should_stop)
+        if stopped and stopped[0] == "time":
+            a.notice = (f"AyurParam reached the {limit:.0f}-second limit, so not every source passage was read. "
+                        "The sentences shown were checked as usual.")
         if not (checked[0] or checked[1]):   # nothing kept: the answer is the "not found" sentence
             checked = None
     else:

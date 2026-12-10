@@ -30,7 +30,10 @@ def demo_questions() -> list[dict]:
 
 
 def key(question: str) -> str:
-    return " ".join(unicodedata.normalize("NFC", question).strip().lower().split())
+    """Lookup key: same Unicode form, case and spacing, and no closing "?" / "." / "।", so a demo question typed
+    without its question mark still finds its checked answer."""
+    k = " ".join(unicodedata.normalize("NFC", question).strip().lower().split())
+    return k.rstrip(" ?？.!।॥").strip() or k
 
 
 def save(answers: list[Answer], meta: dict, path: Path = CACHE_FILE) -> None:
@@ -47,12 +50,20 @@ def load(path: Path = CACHE_FILE) -> tuple[dict, dict[str, Answer]]:
     except (OSError, ValueError) as e:   # a broken cache file must not stop the site: live / evidence answers only
         print(f"[pramana] answer cache not loaded ({e})", flush=True)
         return {}, {}
+    if not isinstance(data, dict) or not isinstance(data.get("answers", {}), dict):
+        print("[pramana] answer cache not loaded (not a cache file)", flush=True)
+        return {}, {}
     answers = {}
     for k, d in data.get("answers", {}).items():
-        a = Answer.from_dict(d)
+        try:   # one broken entry is skipped, not the whole site
+            a = Answer.from_dict(d)
+        except (TypeError, ValueError, AttributeError) as e:
+            print(f"[pramana] cached answer {k[:60]!r} skipped ({e})", flush=True)
+            continue
         a.from_cache = True
-        answers[k] = a
-    return data.get("meta", {}), answers
+        answers[key(k)] = a   # re-keyed: a file written by an older key() still matches
+    meta = data.get("meta")
+    return (meta if isinstance(meta, dict) else {}), answers
 
 
 def lookup(question: str, path: Path = CACHE_FILE) -> Answer | None:
@@ -79,7 +90,7 @@ def build(out: Path = CACHE_FILE, plain: bool = True) -> list[Answer]:
                   + (" — OVER LIMIT" if b.get("over_limit") else ""), flush=True)
         answers.append(a)
     tokens = [a.budget["prompt_tokens"] for a in answers if a.budget]
-    meta = {"built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "llm": llm.info(),
+    meta = {"built_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "llm": {k: v for k, v in llm.info().items() if k not in ("url", "error")},   # no worker address in git
             "seconds": round(time.time() - t0, 1), "status": "draft – BAMS review pending",
             "max_prompt_tokens": max(tokens, default=0),
             "prompt_tokens_exact": all(a.budget.get("exact") for a in answers if a.budget)}

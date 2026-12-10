@@ -71,3 +71,37 @@ def test_stream_endpoint_without_a_model_sends_sources_only():
     with TestClient(app) as c:
         lines = [json.loads(x) for x in c.post("/api/ask/stream", json={"question": "What is the rasa of Guḍūcī satva?"}).text.splitlines()]
     assert len(lines) == 1 and lines[0]["data"]["evidence_only"]
+
+
+class _Slow(MockLLM):
+    """Mock that 'takes' 100 s per passage by moving the clock the pipeline reads."""
+    def __init__(self, clock):
+        self.clock = clock
+
+    def generate(self, prompt, max_new_tokens=None, system=None):
+        if prompt.startswith("TASK: passage"):
+            self.clock[0] += 100
+        return super().generate(prompt, max_new_tokens, system)
+
+
+def test_time_limit_keeps_the_sentences_written_so_far(monkeypatch):
+    import pramana.pipeline as P
+    clock = [1000.0]
+    monkeypatch.setattr(P.time, "time", lambda: clock[0])
+    monkeypatch.setenv("PRAMANA_ANSWER_MODE", "passages")
+    monkeypatch.setenv("PRAMANA_ANSWER_SECONDS", "150")
+    a = P.answer("Which form of Guḍūcī is used for memory?", llm=_Slow(clock))
+    assert len(a.verified + a.unverified) == 2 and "limit" in a.notice
+
+
+def test_cancel_stops_before_the_next_passage(monkeypatch):
+    monkeypatch.setenv("PRAMANA_ANSWER_MODE", "passages")
+    calls = []
+    a = answer("Which form of Guḍūcī is used for memory?", llm=MockLLM(),
+               on_event=lambda k, d: calls.append(k), cancel=lambda: calls.count("sentence") >= 1)
+    assert len(a.verified + a.unverified) == 1
+
+
+def test_unreviewed_name_needs_its_own_spelling():
+    from pramana.synonyms import _plain
+    assert _plain("chinnā") == "chinna" and _plain("China") == "china"

@@ -13,3 +13,9 @@ web/node_modules
 web/dist
 Submission.pdf
 logs/
+# secrets in any .env variant (only the example is safe to ship), run output, local tool folders
+.env.*
+!.env.example
+eval/results/
+.playwright-mcp/
+*.docx

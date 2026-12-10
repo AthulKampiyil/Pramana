@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { factsLabel, weakest } from '../labels'
 import type { Answer, Evidence, Sentence } from '../types'
 import { Chip, StatusBadge } from './Badge'
@@ -8,13 +8,31 @@ import { Highlight } from './Highlight'
 type Tab = 'answer' | 'evidence' | 'disagree' | 'plain'
 
 export function AnswerView({ a, disclaimer }: { a: Answer; disclaimer: string }) {
-  const [tab, setTab] = useState<Tab>(a.evidence_only && a.evidence.length ? 'evidence' : 'answer')
+  const [picked, setTab] = useState<Tab>(a.evidence_only && a.evidence.length ? 'evidence' : 'answer')
   const [flash, setFlash] = useState<string>('')
+  const flashTimer = useRef(0)
+  useEffect(() => () => window.clearTimeout(flashTimer.current), [])
   // the sentence the reader clicked: its source passage shows the matching words highlighted
   const [focus, setFocus] = useState<{ eid: string; words: string[] } | null>(null)
   const cards = useRef<Record<string, HTMLElement | null>>({})
   const ev = useMemo(() => Object.fromEntries(a.evidence.map((e) => [e.eid, e])), [a.evidence])
   const lang = a.language === 'hi' ? 'hi' : undefined
+  // the tabs this answer has; a streamed answer can end as sources-only (model failed), so fall back if needed
+  const tabs: Tab[] = [
+    ...(!a.evidence_only || a.not_found ? (['answer'] as const) : []),
+    'evidence',
+    'disagree',
+    ...(a.plain_answer ? (['plain'] as const) : []),
+  ]
+  const tab: Tab = tabs.includes(picked) ? picked : 'evidence'
+  const onTabKey = (e: React.KeyboardEvent) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (!step) return
+    e.preventDefault()
+    const next = tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length]
+    setTab(next)
+    document.getElementById(`tab-${next}`)?.focus()
+  }
 
   // citation click -> open the evidence tab and bring that card into view
   const openCitation = (eid: string, words: string[] = []) => {
@@ -24,7 +42,8 @@ export function AnswerView({ a, disclaimer }: { a: Answer; disclaimer: string })
     requestAnimationFrame(() =>
       requestAnimationFrame(() => cards.current[eid]?.scrollIntoView({ behavior: 'smooth', block: 'center' })),
     )
-    window.setTimeout(() => setFlash(''), 1800)
+    window.clearTimeout(flashTimer.current)
+    flashTimer.current = window.setTimeout(() => setFlash(''), 1800)
   }
 
   const src = a.streaming
@@ -37,7 +56,7 @@ export function AnswerView({ a, disclaimer }: { a: Answer; disclaimer: string })
   const review = weakest(a.evidence.map((e) => e.status))
 
   return (
-    <section className="result" aria-live="polite">
+    <section className="result" aria-live="polite" aria-busy={!!a.streaming}>
       <header className="qhead">
         <h2 lang={lang}>{a.question}</h2>
         <div className="meta">
@@ -84,10 +103,20 @@ export function AnswerView({ a, disclaimer }: { a: Answer; disclaimer: string })
               </div>
             </div>
           )}
+          {!a.evidence_only && a.notice && !a.streaming && (
+            <div className="alert info" role="status">
+              <span className="alert-ico" aria-hidden>
+                i
+              </span>
+              <div>
+                <p>{a.notice}</p>
+              </div>
+            </div>
+          )}
           <Warnings a={a} />
           {!a.evidence_only && <Stats a={a} />}
 
-          <div className="tabs" role="tablist">
+          <div className="tabs" role="tablist" aria-label="Answer views" onKeyDown={onTabKey}>
             {(!a.evidence_only || a.not_found) && (
               <TabButton id="answer" tab={tab} setTab={setTab}>
                 Answer
@@ -106,7 +135,7 @@ export function AnswerView({ a, disclaimer }: { a: Answer; disclaimer: string })
             )}
           </div>
 
-          <div className="panel" role="tabpanel">
+          <div className="panel" role="tabpanel" id="tabpanel" aria-labelledby={`tab-${tab}`}>
             {tab === 'answer' && <AnswerPanel a={a} ev={ev} onCite={openCitation} />}
             {tab === 'evidence' &&
               (a.evidence.length ? (
@@ -145,7 +174,15 @@ export function AnswerView({ a, disclaimer }: { a: Answer; disclaimer: string })
 function TabButton(props: { id: Tab; tab: Tab; setTab: (t: Tab) => void; children: React.ReactNode }) {
   const on = props.tab === props.id
   return (
-    <button role="tab" aria-selected={on} className={`tab${on ? ' on' : ''}`} onClick={() => props.setTab(props.id)}>
+    <button
+      role="tab"
+      id={`tab-${props.id}`}
+      aria-selected={on}
+      aria-controls="tabpanel"
+      tabIndex={on ? 0 : -1}
+      className={`tab${on ? ' on' : ''}`}
+      onClick={() => props.setTab(props.id)}
+    >
       {props.children}
     </button>
   )
@@ -251,11 +288,11 @@ type OnCite = (eid: string, words?: string[]) => void
 function Cites({ s, ev, onCite }: { s: Sentence; ev: Record<string, Evidence>; onCite: OnCite }) {
   return (
     <>
-      {s.citations.map((c) => {
+      {s.citations.map((c, i) => {
         const e = ev[c]
         return (
           <button
-            key={c}
+            key={`${c}-${i}`}
             className={s.cited_by === 'verifier' ? 'cite matched' : 'cite'}
             title={
               e

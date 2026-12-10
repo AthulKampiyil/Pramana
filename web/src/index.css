@@ -712,8 +712,10 @@ button.why {
 }
 mark.hit {
   background: var(--amber-soft);
+  /* amber-soft is almost the card colour (esp. dark mode / projectors): mix in real amber so it shows */
+  background: color-mix(in srgb, var(--amber) 26%, transparent);
   color: inherit;
-  border-bottom: 2px solid var(--amber-line);
+  border-bottom: 2px solid var(--amber);
   border-radius: 3px;
   padding: 0 1px;
 }
@@ -1104,7 +1106,9 @@ mark.miss {
 
 /* source matched by the verifier (AyurParam gave no [E#]): dashed, marked with * */
 .cite.matched {
-  border-style: dashed;
+  /* .cite has border: 0, so the dashed style needs a width and colour of its own */
+  border: 1px dashed var(--accent);
+  padding: calc(0.08rem - 1px) calc(0.4rem - 1px);
 }
 .matched-note {
   margin-top: 0.6rem;

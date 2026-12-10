@@ -207,24 +207,55 @@ class LocalLLM(LLM):
     def exact_tokens(self) -> bool:
         return True
 
+    # tokens that end AyurParam's turn. The tokenizer's eos is </actual_response>, but the model's
+    # generation_config ends on </s>, and <user> / <context> start a new (invented) turn. These are special tokens,
+    # so decode(skip_special_tokens=True) deletes them and clean_reply() could never cut the reply there.
+    STOP_TOKENS = ("</actual_response>", "</s>", "<user>", "<context>")
+
+    def _stop_ids(self) -> set[int]:
+        if getattr(self, "_stops", None) is None:
+            ids = set()
+            eos = getattr(self.tok, "eos_token_id", None)
+            gen_eos = getattr(getattr(self.model, "generation_config", None), "eos_token_id", None)
+            for x in [eos] + (list(gen_eos) if isinstance(gen_eos, (list, tuple)) else [gen_eos]):
+                if isinstance(x, int):
+                    ids.add(x)
+            conv, unk = getattr(self.tok, "convert_tokens_to_ids", None), getattr(self.tok, "unk_token_id", None)
+            for t in self.STOP_TOKENS if conv else ():
+                i = conv(t)
+                if isinstance(i, int) and i != unk:
+                    ids.add(i)
+            self._stops = ids
+        return self._stops
+
+    def _is_oom(self, e: BaseException) -> bool:
+        oom = getattr(getattr(self._torch, "cuda", None), "OutOfMemoryError", None)
+        return (oom is not None and isinstance(e, oom)) or "out of memory" in str(e).lower()
+
     def generate(self, prompt: str, max_new_tokens: int | None = None, system: str | None = None) -> str:
         text = self._format(prompt, system)
         with self._tok_lock:
             inputs = self.tok(text, return_tensors="pt").to(self.model.device)
         max_new = max_new_tokens or self.s.max_new_tokens
         inputs, max_new = self._fit_context(inputs, max_new)
+        stops = self._stop_ids()
         kw = dict(max_new_tokens=max_new, do_sample=False, repetition_penalty=1.1,
-                  eos_token_id=self.tok.eos_token_id, pad_token_id=self.tok.pad_token_id or self.tok.eos_token_id)
+                  eos_token_id=sorted(stops) or self.tok.eos_token_id,
+                  pad_token_id=self.tok.pad_token_id if self.tok.pad_token_id is not None else self.tok.eos_token_id)
         with self._torch.no_grad():
             out = None
             if getattr(self, "_lean_cache_ok", True):
                 try:
                     out = self._greedy_cached(inputs["input_ids"], max_new, kw["repetition_penalty"])
                 except Exception as e:  # noqa: BLE001 - another transformers version: use generate() below
-                    log.warning("lean cached decoding failed (%r); falling back to generate()", e)
-                    self._lean_cache_ok = False
                     if self.device == "cuda":
                         self._torch.cuda.empty_cache()
+                    if self._is_oom(e):
+                        # out of GPU memory (a long prompt): generate() needs MORE memory, so do not switch to it
+                        # for good; this answer fails (the app shows the sources) and the next one tries again
+                        raise
+                    log.warning("lean cached decoding failed (%r); falling back to generate()", e)
+                    self._lean_cache_ok = False
             if out is None and getattr(self, "_cache_ok", True):
                 try:
                     out = self.model.generate(**inputs, **kw)
@@ -234,8 +265,13 @@ class LocalLLM(LLM):
                     self._cache_ok = False
             if out is None:
                 out = self._greedy_no_cache(inputs["input_ids"], max_new, kw["repetition_penalty"])
+        new = out[0][inputs["input_ids"].shape[1]:].tolist()
+        for i, t in enumerate(new):   # everything after the end of the turn is dropped
+            if t in stops:
+                new = new[:i]
+                break
         with self._tok_lock:
-            reply = self.tok.decode(out[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)
+            reply = self.tok.decode(new, skip_special_tokens=True)
         return clean_reply(reply)
 
     def _greedy_cached(self, ids, max_new: int, penalty: float):
@@ -249,19 +285,19 @@ class LocalLLM(LLM):
         head = getattr(self.model, "lm_head", None)
         if body is None or head is None:
             raise RuntimeError("unexpected model layout")
-        eos = self.tok.eos_token_id
+        stops = self._stop_ids()
         out = body(input_ids=ids, use_cache=True, return_dict=True)
         past, hidden = out.past_key_values, out.last_hidden_state[:, -1, :]
         if past is None:
             raise RuntimeError("model returned no cache")
-        ids = ids.to(hidden.device)   # the embedding may sit on the CPU (PRAMANA_EMBED_ON_CPU) while the rest is on the GPU
-        for _ in range(max_new):
+        ids = ids.to(hidden.device)   # the embedding may sit on the CPU (PRAMANA_VOCAB_ON_CPU) while the rest is on the GPU
+        for step in range(max_new):
             logits = head(hidden).float()
             seen = logits.gather(1, ids)
             logits.scatter_(1, ids, torch.where(seen < 0, seen * penalty, seen / penalty))
             nxt = logits.argmax(dim=-1, keepdim=True)
             ids = torch.cat([ids, nxt], dim=1)
-            if eos is not None and int(nxt) == eos:
+            if int(nxt) in stops or step == max_new - 1:   # no forward pass for a token that is never used
                 break
             out = body(input_ids=nxt, past_key_values=past, use_cache=True, return_dict=True)
             past, hidden = out.past_key_values, out.last_hidden_state[:, -1, :]
@@ -276,17 +312,18 @@ class LocalLLM(LLM):
         head = getattr(self.model, "lm_head", None)
         if body is None or head is None:   # not the expected layout: fall back to transformers
             return self.model.generate(input_ids=ids, max_new_tokens=max_new, do_sample=False, use_cache=False,
-                                       repetition_penalty=penalty, eos_token_id=self.tok.eos_token_id,
-                                       pad_token_id=self.tok.pad_token_id or self.tok.eos_token_id)
-        eos = self.tok.eos_token_id
+                                       repetition_penalty=penalty, eos_token_id=sorted(self._stop_ids()) or None,
+                                       pad_token_id=self.tok.eos_token_id)
+        stops = self._stop_ids()
         for _ in range(max_new):
             hidden = body(input_ids=ids, use_cache=False)[0][:, -1, :]
             logits = head(hidden).float()
+            ids = ids.to(logits.device)
             seen = logits.gather(1, ids)                                   # repetition penalty, as transformers
             logits.scatter_(1, ids, torch.where(seen < 0, seen * penalty, seen / penalty))
             nxt = logits.argmax(dim=-1, keepdim=True)
             ids = torch.cat([ids, nxt], dim=1)
-            if eos is not None and int(nxt) == eos:
+            if int(nxt) in stops:
                 break
         return ids
 
@@ -321,19 +358,35 @@ class RemoteLLM(LLM):
     """Calls the worker (`python -m pramana.worker`) over HTTP: POST /generate {prompt, max_new_tokens, system}."""
     name = "remote"
 
+    DOWN_SECONDS = 30      # after the worker could not be reached, fail at once for this long
+    COUNT_TIMEOUT = 15     # /count only runs the tokenizer: a worker that takes longer is stuck
+    _down_until = 0.0
+
     def __init__(self, s: Settings, timeout: int | None = None):
         if not s.remote_url:
             raise ValueError("PRAMANA_LLM=remote needs PRAMANA_REMOTE_URL (e.g. http://127.0.0.1:8765)")
         self.s, self.timeout = s, timeout or s.remote_timeout
+        self._down_until = 0.0
 
-    def _post(self, path: str, payload: dict | None) -> dict:
+    def _post(self, path: str, payload: dict | None, timeout: float | None = None) -> dict:
+        """One HTTP call. When the worker cannot be reached or times out (tunnel closed, SLURM job ended), later
+        calls fail at once for DOWN_SECONDS: one answer makes several calls (safety, token counts, one per passage),
+        and each would otherwise wait the full timeout while the visitor watches a spinner."""
+        if time.time() < self._down_until:
+            raise ConnectionError(f"worker unreachable (retrying in {self._down_until - time.time():.0f}s)")
         data = json.dumps(payload).encode() if payload is not None else None
         req = urllib.request.Request(self.s.remote_url + path, data=data, method="POST" if data else "GET",
                                      headers={"Content-Type": "application/json"})
         if self.s.remote_token:
             req.add_header("Authorization", f"Bearer {self.s.remote_token}")
-        with urllib.request.urlopen(req, timeout=self.timeout) as r:
-            return json.loads(r.read().decode())
+        try:
+            with urllib.request.urlopen(req, timeout=timeout or self.timeout) as r:
+                return json.loads(r.read().decode())
+        except urllib.error.HTTPError:
+            raise   # the worker answered (401, 404, 500): it is up
+        except (urllib.error.URLError, TimeoutError, OSError):
+            self._down_until = time.time() + self.DOWN_SECONDS
+            raise
 
     def generate(self, prompt: str, max_new_tokens: int | None = None, system: str | None = None) -> str:
         return self._post("/generate", {"prompt": prompt, "system": system,
@@ -344,7 +397,8 @@ class RemoteLLM(LLM):
     def count_tokens(self, prompt: str, system: str | None = None) -> int:
         if self._count_ok is not False:
             try:
-                n = int(self._post("/count", {"prompt": prompt, "system": system})["tokens"])
+                n = int(self._post("/count", {"prompt": prompt, "system": system},
+                                   timeout=min(self.timeout, self.COUNT_TIMEOUT))["tokens"])
                 self._count_ok = True
                 return n
             except urllib.error.HTTPError as e:
@@ -362,7 +416,8 @@ class RemoteLLM(LLM):
 
     def info(self) -> dict:
         try:
-            return {"backend": self.name, "url": self.s.remote_url, **self._post("/health", None)}
+            return {"backend": self.name, "url": self.s.remote_url,
+                    **self._post("/health", None, timeout=min(self.timeout, self.COUNT_TIMEOUT))}
         except Exception as e:  # noqa: BLE001 - shown in the app, never fatal
             return {"backend": self.name, "url": self.s.remote_url, "error": str(e)}
 

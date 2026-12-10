@@ -21,6 +21,7 @@ from .config import get_settings
 from .llm import LLM, make_llm
 
 MAX_PROMPT_CHARS = 60_000
+QUEUE_SECONDS = 120   # a request that waited this long for the GPU gets 503: its caller has likely given up already
 
 
 def make_server(llm: LLM, host: str, port: int, token: str = "") -> ThreadingHTTPServer:
@@ -70,12 +71,15 @@ def make_server(llm: LLM, host: str, port: int, token: str = "") -> ThreadingHTT
                 except Exception as e:  # noqa: BLE001
                     return self._send(500, {"error": f"count failed: {type(e).__name__}"})
             t0 = time.time()
+            if not lock.acquire(timeout=QUEUE_SECONDS):
+                return self._send(503, {"error": "busy"})
             try:
-                with lock:
-                    text = llm.generate(prompt, max_new_tokens=max_new, system=system)
+                text = llm.generate(prompt, max_new_tokens=max_new, system=system)
             except Exception as e:  # noqa: BLE001 - e.g. CUDA out of memory: tell the caller, keep serving
                 print(f"[worker] generate failed: {e!r}", flush=True)
                 return self._send(500, {"error": f"generation failed: {type(e).__name__}"})
+            finally:
+                lock.release()
             self._send(200, {"text": text, "seconds": round(time.time() - t0, 2)})
 
         def log_message(self, fmt, *args):  # quieter logs

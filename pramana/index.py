@@ -16,6 +16,7 @@ import math
 import pickle
 import re
 import sys
+import threading
 from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
@@ -111,7 +112,8 @@ def build(verbose: bool = True, save: bool = True) -> "VerseIndex":
     toks = [doc_tokens(d.text) for d in docs]
     if save:   # write next to the file, then rename: a reader never sees a half-written index
         INDEX_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = INDEX_FILE.with_name(INDEX_FILE.name + f".{os.getpid()}.tmp")
+        # one temporary name per process AND thread: two builds at once must not write into the same file
+        tmp = INDEX_FILE.with_name(INDEX_FILE.name + f".{os.getpid()}.{threading.get_ident()}.tmp")
         with open(tmp, "wb") as f:
             pickle.dump({"version": VERSION, "fingerprint": fp, "docs": [tuple(vars(d).values()) for d in docs],
                          "tokens": toks}, f)
@@ -241,10 +243,23 @@ def find_inside_words(idx: "VerseIndex", words: list[str], herb_names: list[str]
     return out[:k]
 
 
-@lru_cache(maxsize=1)
+_INDEX_LOCK = threading.Lock()
+
+
 def get_index() -> VerseIndex:
     """The saved index if it matches the texts on disk; otherwise rebuilt and saved. With PRAMANA_FETCH_TEXTS=1
-    (the public server) the missing texts are downloaded first, so the first build is the full corpus."""
+    (the public server) the missing texts are downloaded first, so the first build is the full corpus.
+    The lock makes the API's request threads and the warm-up thread wait for ONE load/build instead of each
+    building the 39k-verse index at once (review, 10 Dec 2026)."""
+    with _INDEX_LOCK:
+        return _load_index()
+
+
+get_index.cache_clear = lambda: _load_index.cache_clear()   # tests reset it as before
+
+
+@lru_cache(maxsize=1)
+def _load_index() -> VerseIndex:
     if os.environ.get("PRAMANA_FETCH_TEXTS") == "1":
         from pipeline.paryaya import sources
         sources.ensure(names=sources.INDEX_TEXTS)
@@ -273,8 +288,19 @@ class Embedder:
         return self.model.encode([prefix + t for t in texts], normalize_embeddings=True)
 
 
-@lru_cache(maxsize=1)
+_EMBED_LOCK = threading.Lock()
+
+
 def get_embedder() -> Embedder | None:
+    with _EMBED_LOCK:       # one model load, even when several requests arrive first at the same moment
+        return _load_embedder()
+
+
+get_embedder.cache_clear = lambda: _load_embedder.cache_clear()
+
+
+@lru_cache(maxsize=1)
+def _load_embedder() -> Embedder | None:
     name = get_settings().embed_model
     if not name:
         return None

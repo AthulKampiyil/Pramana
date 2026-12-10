@@ -8,6 +8,8 @@ keys, not claims, and never appear in an answer.
 """
 from __future__ import annotations
 
+import re
+import unicodedata
 from dataclasses import dataclass, field
 from functools import lru_cache
 
@@ -24,7 +26,7 @@ MEDHYA_TERMS = ["medhya", "rasāyana", "āyuṣya", "vayaḥsthāpana", "balya",
                 "valīpalitanāśana", "dhātukṛt", "dīpana"]
 CONCEPTS = {
     "medhya": (["memor", "forget", "intellect", "intelligen", "cogni", "brain", "mind", "mental", "concentrat",
-                "dementia", "recall", "learn", "medh", "smrt", "smrit", "budhi",
+                "dementia", "recall", "learn", "medh", "smrt", "smrit", "budhi", "yaad", "dimag",
                 "याद", "स्मृति", "बुद्धि", "दिमाग", "भूल", "मेधा", "मस्तिष्क"], MEDHYA_TERMS),
     "rasayana": (["ageing", "aging", "elder", "old age", "rejuven", "longev", "rasayan", "vayah", "youth",
                   "बुढ़ापा", "रसायन", "आयु"], ["rasāyana", "vayaḥsthāpana", "āyuṣya", "valīpalitanāśana"]),
@@ -130,6 +132,15 @@ def condition_table() -> dict[str, str]:
     return out
 
 
+# Folded Sanskrit case endings after the name's last letter is dropped (ā-, ī-, a-stems), plus "-ādi" compounds
+# (guḍūcyādi). A declined name ends in one of these; an English word that merely starts like a name does not
+# ("vaccine", "vacant" are not Vacā) (review, 10 Dec 2026).
+_ENDINGS = {"", "a", "am", "ah", "aya", "ayai", "ayah", "ayam", "ayoh", "abhyam", "abhih", "abhyah", "anam", "asu",
+            "e", "ai", "au", "ena", "at", "asya", "an", "aih", "ebhyah", "esu", "ani", "ebhih",
+            "i", "im", "ih", "ya", "yai", "yah", "yam", "yau", "yoh", "inam", "isu", "ibhih", "ibhyam", "ibhyah",
+            "u", "um", "uh", "adi", "yadi", "adya", "yadya"}
+
+
 def _stem_match(folded_word: str, folded_name: str) -> bool:
     """Exact, or a declined form of the name (guḍūcyāḥ ~ guḍūcī, amṛtāyāḥ ~ amṛtā)."""
     if folded_word == folded_name:
@@ -137,7 +148,26 @@ def _stem_match(folded_word: str, folded_name: str) -> bool:
     if len(folded_name) < 4:
         return False
     stem = folded_name[:-1]
-    return folded_word.startswith(stem) and len(folded_word) - len(stem) <= 4
+    return folded_word.startswith(stem) and folded_word[len(stem):] in _ENDINGS
+
+
+_LETTER = r"\wऀ-ॿ"
+
+
+@lru_cache(maxsize=None)
+def _trigger_re(trigger: str) -> re.Pattern:
+    """A concept trigger matches at the start of a word ("memor" in "memory", "याद" in "याददाश्त"), never inside
+    one ("form" in "information", "action" in "interaction", "आयु" in "आयुर्वेद"). Triggers of one or two letters
+    ("रस", juice) must be the whole word: "रस" is not "रसायन" (review, 10 Dec 2026)."""
+    t = fold(trigger) if trigger.isascii() else nfc(trigger).lower()
+    end = rf"(?![{_LETTER}])" if len(t) <= 2 else ""
+    return re.compile(rf"(?<![{_LETTER}]){re.escape(t)}{end}")
+
+
+def _plain(s: str) -> str:
+    """Lower case without accents, but otherwise as spelled ("chinnā" -> "chinna", "China" -> "china")."""
+    s = unicodedata.normalize("NFD", (s or "").lower())
+    return "".join(c for c in s if not unicodedata.combining(c)).replace("ṁ", "m").replace("ḥ", "h")
 
 
 def parse(question: str) -> Query:
@@ -158,9 +188,13 @@ def parse(question: str) -> Query:
                     q.herbs.append(did)
                 q.matched_names.append(disp)
     known = {fold(n) for n in q.matched_names}
+    # unreviewed names must also match letter for letter (ignoring only accents): fold() maps "China" and "chinnā"
+    # to the same key, and an English word must not turn a question into one about a herb (review, 10 Dec 2026)
+    ptoks = [_plain(t) for t in toks]
+    plain = set(ptoks) | {a + " " + b for a, b in zip(ptoks, ptoks[1:])}
     for did, names in candidate_names().items():
         for fname, disp in names.items():
-            if fname not in known and (fname in bigrams if " " in fname else fname in ftoks):
+            if fname not in known and (fname in bigrams if " " in fname else fname in ftoks) and _plain(disp) in plain:
                 if did not in q.herbs:
                     q.herbs.append(did)
                 q.matched_names.append(disp)
@@ -171,9 +205,10 @@ def parse(question: str) -> Query:
         q.herbs, q.herb_assumed = [SCOPE_HERB], True
     q.herb_names = names_of(q.herb)
 
-    raw = question.lower() + " " + q.iast.lower()
+    raw = nfc(question).lower() + " " + q.iast.lower()
+    raw = re.sub(r"आयुर्वेद\S*", " ", raw)     # "Ayurveda" is not āyu (life span)
     for concept, (triggers, terms) in CONCEPTS.items():
-        if any((fold(t) in fq) if t.isascii() else (t in raw) for t in triggers):
+        if any(_trigger_re(t).search(fq if t.isascii() else raw) for t in triggers):
             q.concepts.append(concept)
             q.terms += terms
     for ft in ftoks:
@@ -183,7 +218,7 @@ def parse(question: str) -> Query:
     # Sanskrit words typed in IAST (Āmavāta, svarasa) are search terms as they stand
     names = {fold(n) for n in q.matched_names}
     iast_words = [w for w in words(question) if not w.isascii() and not has_devanagari(w)
-                  and len(w) > 3 and fold(w) not in names]
+                  and len(w) > 3 and not any(_stem_match(fold(w), n) for n in names)]   # guḍūcyāḥ is the herb
     q.terms = list(dict.fromkeys(q.terms + q.conditions + iast_words))
     return q
 

@@ -13,7 +13,7 @@ from .llm import estimate_tokens
 from .prompts import translate_prompt
 from .schema import Sentence
 from .textutil import has_devanagari
-from .verify import NOT_FOUND, QUALIFIERS
+from .verify import NOT_FOUND, QUALIFIERS, _only_not_found
 
 # Fixed wording for the "not in the texts" sentence, so it is never left to the model.
 # A Hindi-speaking teammate should check the wording (as for safety.HINDI).
@@ -56,11 +56,17 @@ def to_hindi(sentences: list[Sentence], llm, max_new_tokens: int = 200) -> None:
     """Translate each sentence in place: `text_en` keeps the English, `text` becomes Hindi if the guards pass."""
     for s in sentences:
         s.text_en = s.text
-        if any(p in s.text.lower() for p in NOT_FOUND):
+        # only a sentence that says nothing else gets the fixed wording: "… not found in the texts, but it is safe
+        # for children" must not be shown as a plain "not found"
+        if any(p in s.text.lower() for p in NOT_FOUND) and _only_not_found(s.text):
             s.text = NOT_FOUND_HI
             continue
         budget = min(max_new_tokens, 3 * estimate_tokens(s.text) + 16)
-        hindi = clean(llm.generate(translate_prompt(s.text), max_new_tokens=budget))
+        try:
+            hindi = clean(llm.generate(translate_prompt(s.text), max_new_tokens=budget))
+        except Exception as e:  # noqa: BLE001 - a failed translation must not lose the checked English answer
+            s.translation_note = f"English shown: the translation failed ({type(e).__name__})"
+            continue
         why = problem(s.text, hindi)
         if why:
             s.translation_note = f"English shown: {why}"

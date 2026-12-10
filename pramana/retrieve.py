@@ -12,7 +12,7 @@ from .graph import STATUS_RANK, get_kb, weakest
 from .index import get_embedder, get_index
 from .schema import Disagreement, Evidence
 from .synonyms import Query
-from .textutil import dev_to_iast, fold, folded_content, has_devanagari, iast_to_dev
+from .textutil import dev_to_iast, fold, folded_content, has_devanagari, iast_to_dev, nfc
 
 TAB_FACT = {
     "properties": lambda r: f"{r['property_type']}: {r['value']}"
@@ -132,20 +132,29 @@ def _rerank_embed(q: Query, evs: list[Evidence]) -> None:
 def _same(a: Evidence, b: Evidence) -> bool:
     if a.source_id != b.source_id:
         return False
-    if fold(a.ref) == fold(b.ref):
+    if _dash(fold(a.ref)) == _dash(fold(b.ref)):
         return True
-    # sheet "Ci 1.3.30–31" covers index "Ci 1.3.30" and "Ci 1.3.31"
-    return _in_range(a.ref, b.ref) or _in_range(b.ref, a.ref)
+    # sheet "Ci 1.3.30–31" covers index "Ci 1.3.30" and "Ci 1.3.31" (and overlaps "Ci 1.3.31-32")
+    ra, rb = _span(a.ref), _span(b.ref)
+    return bool(ra and rb and ra[0] == rb[0] and ra[1] <= rb[2] and rb[1] <= ra[2])
 
 
-def _in_range(range_ref: str, ref: str) -> bool:
+def _dash(s: str) -> str:
+    return s.replace("–", "-").replace("—", "-")
+
+
+def _span(ref: str) -> tuple[str, int, int] | None:
+    """"Ci 1.3.30–31" -> ("Ci 1.3", 30, 31); "Ci 1.3.30" -> ("Ci 1.3", 30, 30); anything else -> None."""
     try:
-        head, last = range_ref.replace("-", "–").split("–")
-        first = int(head.rsplit(".", 1)[1])
-        n = int(ref.rsplit(".", 1)[1])
-        return head.rsplit(".", 1)[0] == ref.rsplit(".", 1)[0] and first <= n <= int(last)
-    except (ValueError, IndexError):
-        return False
+        parts = _dash(ref).split("-")
+        if len(parts) > 2:
+            return None
+        head, first = parts[0].rsplit(".", 1)
+        first = int(first)
+        last = int(parts[1]) if len(parts) == 2 else first
+        return (head, first, last) if first <= last else None
+    except ValueError:
+        return None
 
 
 def search(q: Query, k: int = 8) -> list[Evidence]:
@@ -155,6 +164,13 @@ def search(q: Query, k: int = 8) -> list[Evidence]:
     _rerank_embed(q, facts + verses)
     facts.sort(key=lambda e: (-e.score, STATUS_RANK.get(e.status, 6)))
     verses.sort(key=lambda e: -e.score)
+    # one verse once: the sheet's "Ci 1.3.30–31" and the index's "Ci 1.3.30" are the same text (the better-ranked
+    # one is kept; review, 10 Dec 2026)
+    kept: list[Evidence] = []
+    for v in verses:
+        if not any(_same(x, v) for x in kept):
+            kept.append(v)
+    verses = kept
     n_verse = min(len(verses), max(2, k // 3) + (1 if "why" in q.concepts else 0)
                   + (1 if specific_terms(q) else 0))   # room for verses
     evs = facts[:k - n_verse] + verses[:k - min(len(facts), k - n_verse)]
@@ -187,8 +203,8 @@ def disagreements(q: Query) -> list[Disagreement]:
     by: dict[tuple, set] = defaultdict(set)
     for r in get_kb().rows("properties", q.herb):
         if r.get("source_id") and r.get("property_type") in ("guna", "virya"):
-            part = r.get("plant_part", "") or "whole"
-            by[(r["property_type"], part, r["value"])].add(r["source_id"])
+            part = nfc(r.get("plant_part", "")) or "whole"
+            by[(r["property_type"], part, nfc(r["value"]).strip())].add(r["source_id"])
     out = []
     for t, a, b in sorted(pairs):
         parts = {p for (tt, p, v) in by if tt == t and v in (a, b)}
