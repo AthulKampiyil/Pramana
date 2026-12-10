@@ -49,6 +49,9 @@ class Settings:
     # 6 GB laptop GPUs: the model's layers in full bf16 on the GPU (3.7 GB), the two 256k-word vocabulary tables on
     # the CPU (1 GB each). Same answers as the full model at ~15 s each on an RTX 3050 (10 Dec 2026).
     vocab_on_cpu: bool = False
+    # answer: one prompt with all the evidence (default) | passages: one short prompt per evidence item, each
+    # sentence written from a single passage (easier for a 2.9B model; see pipeline.passage_answer)
+    answer_mode: str = "passages"
     device: str = "auto"                 # auto | cpu | cuda
     max_new_tokens: int = 200           # 4 short sentences; fewer tokens = faster without the KV cache
     context_tokens: int = 2048           # AyurParam's context: prompt + answer together (model card)
@@ -105,6 +108,7 @@ def get_settings(**overrides) -> Settings:
         verify=e("PRAMANA_VERIFY", "overlap").lower(),
         top_k=_int("PRAMANA_TOP_K", 8, 1, 50),
         evidence_style=e("PRAMANA_EVIDENCE", "compact").lower(),
+        answer_mode=e("PRAMANA_ANSWER_MODE", "passages").lower(),
         compact_k=_int("PRAMANA_COMPACT_K", 5, 1, 50),
         compact_chars=_int("PRAMANA_COMPACT_CHARS", 350, 80, 5000),
         neo4j_uri=e("NEO4J_URI", ""),

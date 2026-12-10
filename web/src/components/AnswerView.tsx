@@ -59,6 +59,14 @@ export function AnswerView({ a, disclaimer }: { a: Answer; disclaimer: string })
         </div>
       ) : (
         <>
+          {a.model_question && (
+            <p className="matched-note">
+              AyurParam was asked: <i>{a.model_question}</i>
+              {a.warnings.some((w) => w.kind === 'population')
+                ? ' The texts cannot answer for a person; the safety warnings answer that part.'
+                : ''}
+            </p>
+          )}
           {a.evidence_only && a.notice && (
             <div className="alert info" role="status">
               <span className="alert-ico" aria-hidden>

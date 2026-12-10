@@ -73,6 +73,14 @@ class MockLLM(LLM):
             return "YES" if "SUPPORTED-HINT: yes" in prompt else "NO"
         if task == "safety":
             return "NONE"
+        if task == "passage":   # the passage's own English, shortened: never new content
+            lines = _EV_LINE.findall(prompt)
+            if not lines or not lines[0][2].strip():
+                return "NONE"
+            return re.sub(r"(?<=[^\s.])\.(?=\s|$)", ";", lines[0][2].strip()).strip(" ;")[:200]
+        if task == "to_english":   # the mock cannot translate: the question goes on as it is
+            m = re.search(r"Question:\s*(.*?)\s*<assistant>", prompt, re.S)
+            return m.group(1) if m else ""
         if task == "translate":   # the mock cannot translate: it returns the English, which translate.py then keeps
             m = re.search(r"Sentence:\s*(.*?)\s*<assistant>", prompt, re.S)
             return m.group(1) if m else ""

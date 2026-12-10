@@ -74,10 +74,32 @@ def _fact_score(ev: Evidence, rows: list[dict], q: Query) -> float:
     return round(s, 3)
 
 
+def specific_terms(q: Query) -> list[str]:
+    """The question's own specific words (a disease such as Āmavāta, a Sanskrit term the user typed): not the broad
+    concept vocabulary a word like "memory" expands to. They get their own search and a reserved evidence slot, so
+    "Āmavāta compared with Medhya" is not drowned by the ten Medhya terms (review, 10 Dec 2026: Caraka Ci 16.63,
+    the Āmavāta verse, was in the index but never reached the model)."""
+    from .synonyms import _concept_words
+    broad = _concept_words()
+    return [t for t in q.terms if fold(t) not in broad and len(fold(t)) >= 4]
+
+
 def _verse_hits(q: Query, k: int) -> list[Evidence]:
     idx = get_index()
     terms = q.terms or ["medhya", "rasāyana"]
     hits = idx.search(terms, herb_names=q.herb_names, k=k)
+    focus = specific_terms(q)
+    if focus:
+        seen = {(d.source, d.ref) for d, _ in hits}
+        from .index import find_inside_words
+        top = [h for h in find_inside_words(idx, focus, q.herb_names) + idx.search(focus, herb_names=q.herb_names,
+                                                                                    k=4)
+               if (h[0].source, h[0].ref) not in seen]
+        # only verses that really contain the specific word (BM25 can also match on the herb name alone)
+        stems = [fold(t)[:-1] for t in focus]
+        top = [(d, sc) for d, sc in top if any(st in fold(d.text) for st in stems)]
+        hits = [(d, sc + 20.0) for d, sc in top[:2]] + [h for h in hits if (h[0].source, h[0].ref) not in
+                                                         {(d.source, d.ref) for d, _ in top[:2]}]
     if "why" in q.concepts:
         # the reasoning ("a preparation changes the drug's properties") is general: it need not name the herb
         from .synonyms import CONCEPTS
@@ -133,7 +155,8 @@ def search(q: Query, k: int = 8) -> list[Evidence]:
     _rerank_embed(q, facts + verses)
     facts.sort(key=lambda e: (-e.score, STATUS_RANK.get(e.status, 6)))
     verses.sort(key=lambda e: -e.score)
-    n_verse = min(len(verses), max(2, k // 3) + (1 if "why" in q.concepts else 0))   # room for verses
+    n_verse = min(len(verses), max(2, k // 3) + (1 if "why" in q.concepts else 0)
+                  + (1 if specific_terms(q) else 0))   # room for verses
     evs = facts[:k - n_verse] + verses[:k - min(len(facts), k - n_verse)]
     for e in evs:
         e.terms = termdb.meanings(_terms_in(e))

@@ -24,7 +24,13 @@ DOSE_WORDS = re.compile(r"\b(dose|dosage|parts?|pala|karṣa|karsa|māṣa|masa|
                         r"|मात्रा|ग्राम)\b|\d+\s*(?:g|mg|ml)\b", re.I)
 SUPPORT_MIN = 0.5
 MATCH_MIN_WORDS = 2      # a verifier-matched source needs 2+ shared content words ("kalka is medhya" is not enough)
-IGNORE = {"gives", "says", "source", "sources", "guduci", "pramana", "e"}
+IGNORE = {"gives", "says", "source", "sources", "guduci", "pramana", "e",
+          # words that describe the source, not claims of their own ("The passage states that …")
+          "passage", "passages", "text", "texts", "states", "stated", "state", "mentions", "mentioned", "according",
+          "describes", "described", "evidence", "verse", "verses", "classical",
+          # English names of the property kinds: "hot potency" claims vīrya uṣṇa through "hot", not "potency"
+          "taste", "tastes", "potency", "quality", "qualities", "property", "properties", "effect", "effects",
+          "post", "postdigestive", "action", "actions"}
 # Word overlap cannot see meaning (HPC, 4 Dec 2026): "Powdering it would not be effective" matched a source that only
 # lists "Yaṣṭīmadhu powder", and "medhya, but only when taken as juice" matched one that just lists juice. A sentence
 # that adds a negation or restriction its evidence does not contain is a claim beyond the source: Unverified.
@@ -82,6 +88,28 @@ def claim_text(sentence: str, evs: list[Evidence]) -> str:
     return " ".join(t.split())
 
 
+# English words a model uses for a Sanskrit term the evidence has (folded stems). Used only to MATCH a sentence to
+# its evidence, never shown. Standard glossary equivalents, the same ones synonyms.CONCEPTS uses to read questions.
+EQUIV = {
+    "memor": "medhy", "intellect": "medhy", "intelligen": "medhy", "cogniti": "medhy", "mental": "medhy",
+    "mind": "medhy", "rejuven": "rasayan", "longevit": "ayusy", "lifespan": "ayusy", "life": "ayus",
+    "bitter": "tikt", "astringen": "kasay", "pungen": "katu", "sweet": "madhur", "sour": "aml", "salty": "lavan",
+    "hot": "usn", "heating": "usn", "warm": "usn", "cold": "sit", "cooling": "sit", "heavy": "guru",
+    "light": "laghu", "dry": "ruks", "unctuous": "snigdh", "oily": "snigdh",
+    "juice": "svaras", "powder": "curn", "paste": "kalk", "decoction": "kvath", "extract": "satv",
+    "honey": "madhu", "ghee": "ghrt", "milk": "ksir", "jaggery": "gud", "ginger": "sunth",
+    "digesti": "agni", "appetis": "dipan", "heart": "hrdy", "strength": "baly", "complexion": "varny",
+    "voice": "svary", "fever": "jvar", "binding": "samgrah",
+}
+
+
+def _equiv_hit(w: str, ev: set[str]) -> bool:
+    for en, sk in EQUIV.items():
+        if w.startswith(en):
+            return any(x.startswith(sk) for x in ev)
+    return False
+
+
 def overlap_hits(sentence: str, evs: list[Evidence]) -> tuple[float, int]:
     """(share of the claim's content words found in the evidence text, number found). Source names and refs are
     removed from the sentence, not added to the evidence."""
@@ -92,7 +120,7 @@ def overlap_hits(sentence: str, evs: list[Evidence]) -> tuple[float, int]:
     for e in evs:
         ev |= folded_content(e.all_text())
     evp = _prefixes(ev)
-    hit = sum(1 for w in s if w in ev or w[:5] in evp)
+    hit = sum(1 for w in s if w in ev or w[:5] in evp or _equiv_hit(w, ev))
     return hit / len(s), hit
 
 

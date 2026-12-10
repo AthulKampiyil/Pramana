@@ -65,6 +65,7 @@ export interface Answer {
   from_cache: boolean
   built_with: string
   herb_assumed?: boolean
+  model_question?: string
   evidence_only?: boolean
   notice?: string
 }

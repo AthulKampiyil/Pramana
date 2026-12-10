@@ -13,4 +13,6 @@ def _isolated_settings(monkeypatch):
         if k.startswith(("PRAMANA_", "NEO4J_")) and not k.startswith(("NEO4J_TEST_", "KB_TEST")):
             monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("PRAMANA_WARMUP", "0")
+    # most tests use fake models written for the one-prompt design; test_passages.py covers the default (passages)
+    monkeypatch.setenv("PRAMANA_ANSWER_MODE", "answer")
     yield

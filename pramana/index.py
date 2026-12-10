@@ -14,6 +14,7 @@ import bisect
 import os
 import math
 import pickle
+import re
 import sys
 from collections import Counter
 from dataclasses import dataclass
@@ -216,6 +217,28 @@ class VerseIndex:
             if len(out) >= k:
                 break
         return out
+
+
+def find_inside_words(idx: "VerseIndex", words: list[str], herb_names: list[str], k: int = 4) -> list[tuple]:
+    """Verses that contain one of `words` anywhere, also inside a compound (gulmānāhāmavātāṃśca holds āmavāta),
+    and name the herb. Word search (BM25) misses compounds; this is a plain scan, ~0.1 s over 39k verses."""
+    stems = [fold(w)[:-1] for w in words if len(fold(w)) >= 5]
+    names = idx.name_keys(herb_names, tuple(words)) if herb_names else []
+    out = []
+    for i, d in enumerate(idx.docs):
+        f = idx.folded[i]
+        spots = [m.start() for st in stems for m in re.finditer(re.escape(st), f)]
+        if not spots:
+            continue
+        herb = [m.start() for key, _ in names for m in re.finditer(re.escape(key), f)]
+        if names and not herb:
+            continue
+        # closest herb mention to the word, in characters: "guḍūcyā … āmavāta" in one line beats a long passage
+        # that names both far apart
+        gap = min((abs(a - b) for a in spots for b in herb), default=0)
+        out.append((d, round(10.0 / (1.0 + gap / 40.0), 3)))
+    out.sort(key=lambda x: -x[1])
+    return out[:k]
 
 
 @lru_cache(maxsize=1)

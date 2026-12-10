@@ -13,9 +13,11 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import re
 import time
 
 from . import retrieve, safety, synonyms, translate, verify
+from .textutil import fold, has_devanagari
 from .config import get_settings
 from .graph import kb_status
 from .llm import LLM, get_llm
@@ -23,6 +25,54 @@ from .prompts import SYSTEM, fit_answer_prompt, fit_question, plain_prompt
 from .schema import Answer
 
 NOT_FOUND_TEXT = "This is not found in the texts available to Pramāṇa."
+
+# "Can my mother take it?", "Is it safe for me?": the texts cannot answer for a person, and AyurParam copied the
+# evidence back when asked (10 Dec 2026). The model is asked what the texts say; the warnings answer the person.
+PERSONAL = re.compile(r"\b(can|could|should|may|is it (ok|okay|safe|good)( for)?|am i|is (she|he))\b.{0,40}\b(i|me|my|she|"
+                      r"he|her|him|we|they|mother|father|son|daughter|wife|husband|child|baby|mom|dad)\b"
+                      r"|\b(i|my|me)\b.{0,60}\b(take|use|give|have|drink)\b|क्या (मैं|मेरी|मेरा|मेरे|वह)|ले सकत", re.I)
+CONCEPT_EN = {"medhya": "memory and the mind (medhya)", "rasayana": "rejuvenation (rasāyana)",
+              "form": "its forms (kalpanā)", "vehicle": "its vehicles (anupāna)",
+              "properties": "its properties (rasa, guṇa, vīrya, vipāka, karma)", "season": "the seasons (ṛtu)",
+              "why": "the reasons the texts give"}
+
+
+# "The passage does not mention X": true of that one passage, misleading as an answer about the texts
+SAYS_NOTHING = re.compile(r"^\s*(none\b|n/a\b)|\b(does not|doesn't|do not|don't|did not|is not|isn't|no)\b.{0,25}"
+                          r"\b(mention|say|specify|state|describe|discuss|contain|provide|give|indicate)", re.I)
+
+
+def passage_answer(question: str, evidence: list, llm, note: str = "", max_new_tokens: int = 70) -> str:
+    """One prompt per evidence item; keeps the first sentence of each reply, tagged with that item's E-id."""
+    from .prompts import passage_prompt
+    from .textutil import split_sentences
+    out = []
+    for e in evidence:
+        reply = llm.generate(passage_prompt(question, e, note), system=None, max_new_tokens=max_new_tokens)
+        first = next(iter(split_sentences(reply.strip().splitlines()[0] if reply.strip() else "")), "").strip()
+        if not first or SAYS_NOTHING.search(first) or "NONE" in first.upper().split():
+            continue
+        out.append(first.rstrip(".") + f". [{e.eid}]")
+    return " ".join(out) if out else NOT_FOUND_TEXT
+
+
+def model_question(question: str, q, llm, lang: str, translate_hi: bool) -> tuple[str, str]:
+    """(the question AyurParam is asked, a note naming the herb). See Answer.model_question."""
+    herb = q.herb_names[0] if q.herb_names else q.herb
+    asked = question
+    if PERSONAL.search(question) or (lang == "hi" and PERSONAL.search(q.iast)):
+        about = ", ".join(CONCEPT_EN[c] for c in q.concepts if c in CONCEPT_EN) or "its uses"
+        asked = f"What do the classical texts say about {herb} for {about}?"
+    elif translate_hi:
+        # built from what the parser understood, not translated by the model: asked to translate, AyurParam
+        # answered the question instead (10 Dec 2026)
+        about = [CONCEPT_EN[c] for c in q.concepts if c in CONCEPT_EN]
+        if about:
+            asked = f"What do the classical texts say about {herb}: {', '.join(about)}?"
+    others = [n for n in dict.fromkeys(q.matched_names) if fold(n) != fold(herb)]
+    note = f"Note: {', '.join(others)} {'is another name' if len(others) == 1 else 'are other names'} of {herb}." \
+        if others and not q.herb_assumed else ""
+    return asked, note
 
 
 def answer(question: str, llm: LLM | None = None, include_plain: bool = False, verify_mode: str | None = None,
@@ -39,7 +89,7 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
     a = Answer(question=question.strip(), backend=llm.name, verify_mode=mode, disclaimer=safety.disclaimer(),
                facts_backend=kb_status()["backend"])
 
-    from .textutil import has_devanagari
+    from .textutil import fold, has_devanagari
     lang = "hi" if has_devanagari(question) else "en"
     a.disclaimer = safety.disclaimer(lang)
     # the model's own safety reading runs whenever a real model is loaded (safety._classify skips the mock)
@@ -77,9 +127,12 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
     # so every E-id shown can be cited and checked; the dropped E-ids are recorded in a.budget.
     prompt = ""
     if evidence:
+        asked, note = (question, "") if evidence_only else model_question(question, q, llm, lang, translate_hi)
+        if asked != question:
+            a.model_question = asked
         count = lambda p: llm.count_tokens(p, system=SYSTEM)  # noqa: E731
-        prompt, evidence, a.budget = fit_answer_prompt(question, evidence, answer_language, count, s.prompt_budget,
-                                                       s.evidence_style, s.compact_k, s.compact_chars)
+        prompt, evidence, a.budget = fit_answer_prompt(asked, evidence, answer_language, count, s.prompt_budget,
+                                                       s.evidence_style, s.compact_k, s.compact_chars, note)
         a.budget["exact"] = llm.exact_tokens
     a.evidence = evidence
 
@@ -97,7 +150,12 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
         return a
 
     t2 = time.time()
-    a.raw_answer = llm.generate(prompt, system=SYSTEM) if a.evidence else NOT_FOUND_TEXT
+    if not a.evidence:
+        a.raw_answer = NOT_FOUND_TEXT
+    elif s.answer_mode == "passages":
+        a.raw_answer = passage_answer(asked, a.evidence, llm, note)
+    else:
+        a.raw_answer = llm.generate(prompt, system=SYSTEM)
     t["generate"] = time.time() - t2
 
     t3 = time.time()

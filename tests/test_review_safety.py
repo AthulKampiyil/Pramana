@@ -121,3 +121,12 @@ def test_a_concept_question_without_a_herb_says_the_herb_was_assumed():
 def test_unreviewed_candidate_names_do_not_pick_the_herb(q, herb):
     from pramana import synonyms
     assert synonyms.parse(q).herb == herb
+
+
+def test_english_paraphrase_of_a_sanskrit_term_counts_as_support():
+    ev = Evidence(eid="E1", kind="fact", source_id="CS", source_name="Caraka", ref="1",
+                  translation="", facts=["form (kalpanā): svarasa", "for: medhya, rasāyana", "rasa: tikta", "virya: uṣṇa"])
+    assert verified("Guḍūcī juice is a rejuvenating medhya drug that helps memory. [E1]", [ev])
+    assert verified("Guḍūcī is bitter and hot. [E1]", [ev])
+    assert not verified("Guḍūcī is sweet and cold. [E1]", [ev])
+    assert not verified("Guḍūcī juice cures cancer and helps memory. [E1]", [ev])

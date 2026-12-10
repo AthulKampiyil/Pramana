@@ -68,6 +68,10 @@ class Answer:
     language: str = "en"
     herb: str = ""
     herb_assumed: bool = False       # no herb named in the question: the answer is about Guḍūcī (D1)
+    # what AyurParam was actually asked, when it differs from the question: a personal question ("can my mother take
+    # it?") becomes "what do the texts say …" (the personal part is the safety layer's job), a Hindi question is put
+    # in English. Shown in the app, so nothing is hidden.
+    model_question: str = ""
     emergency: bool = False
     warnings: list[Warning] = field(default_factory=list)
     verified: list[Sentence] = field(default_factory=list)
