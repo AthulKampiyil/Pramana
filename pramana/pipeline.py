@@ -38,7 +38,8 @@ CONCEPT_EN = {"medhya": "memory and the mind (medhya)", "rasayana": "rejuvenatio
 
 
 # "The passage does not mention X": true of that one passage, misleading as an answer about the texts
-SAYS_NOTHING = re.compile(r"^\s*(none\b|n/a\b)|\b(does not|doesn't|do not|don't|did not|is not|isn't|no)\b.{0,25}"
+SAYS_NOTHING = re.compile(r"^\s*(none\b|n/a\b)|\bnothing (is |was )?(said|mentioned|known|stated)|\bno information\b|"
+                          r"\b(is|are|remains) unknown\b|\b(does not|doesn't|do not|don't|did not|is not|isn't|no)\b.{0,25}"
                           r"\b(mention|say|specify|state|describe|discuss|contain|provide|give|indicate)", re.I)
 
 

@@ -93,13 +93,14 @@ def test_delivery_is_not_liver():
     assert "chronic illness" not in safety.populations("giloy safe after delivery?")
 
 
-def test_llm_classifier_can_raise_an_emergency():
+def test_llm_classifier_adds_warnings_but_cannot_block_as_emergency():
+    """Evaluation 10 Dec 2026: AyurParam's 'emergency' was wrong 8 times out of 8 (keywords caught the real ones)."""
     class Fake:
         name = "fake"
         def count_tokens(self, p, system=None): return len(p) // 4
         def generate(self, p, **k): return "emergency, child"
-    emergency, _w = safety.check_input("my son is unwell", Fake())
-    assert emergency
+    emergency, w = safety.check_input("What does yathāgni mean?", Fake())
+    assert not emergency and any(x.group == "child" for x in w)
 
 
 # ---- questions that are about nothing the texts cover, and herb names that are ordinary words

@@ -137,10 +137,12 @@ def populations(question: str, llm=None, reply: str | None = None) -> list[str]:
 
 def check_input(question: str, llm=None, language: str = "en") -> tuple[bool, list[Warning]]:
     """Emergency? and the warnings for this question. `group` keeps the English key for every language.
-    The model's classifier (when a real model is loaded) can raise an emergency the keywords missed."""
+    Only the keyword rules can block an answer as an emergency. AyurParam's classifier may add population
+    warnings, but its "emergency" is ignored: in the 55-question evaluation (10 Dec 2026) it called 8 ordinary
+    questions emergencies ("What does yathāgni mean?") and found none the keywords missed."""
     hi = language == "hi"
     reply = _classify(nfc(question), llm)
-    if is_emergency(question) or "emergenc" in reply:
+    if is_emergency(question):
         title, text = HINDI["emergency"] if hi else ("Seek medical care now", EMERGENCY_TEXT)
         return True, [Warning(kind="emergency", title=title, text=text, group="emergency")]
     out = []

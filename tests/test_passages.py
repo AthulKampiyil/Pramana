@@ -30,6 +30,8 @@ def test_each_passage_gets_its_own_prompt_and_citation():
 def test_passages_that_say_nothing_are_dropped():
     llm = Fake(["NONE", "The passage does not mention memory."])
     assert passage_answer("Which form?", EV, llm) == NOT_FOUND_TEXT
+    llm = Fake(["Nothing is said about it.", "No information on COVID-19 is provided in the passage."])
+    assert passage_answer("Which form?", EV, llm) == NOT_FOUND_TEXT
 
 
 def test_default_mode_through_the_pipeline(monkeypatch):
