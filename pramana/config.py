@@ -46,6 +46,9 @@ class Settings:
     model_revision: str | None = None    # pin after the first HPC/Colab run
     model_path: str | None = None        # local folder with the weights (HPC without internet)
     load_4bit: bool = False
+    # 6 GB laptop GPUs: the model's layers in full bf16 on the GPU (3.7 GB), the two 256k-word vocabulary tables on
+    # the CPU (1 GB each). Same answers as the full model at ~15 s each on an RTX 3050 (10 Dec 2026).
+    vocab_on_cpu: bool = False
     device: str = "auto"                 # auto | cpu | cuda
     max_new_tokens: int = 200           # 4 short sentences; fewer tokens = faster without the KV cache
     context_tokens: int = 2048           # AyurParam's context: prompt + answer together (model card)
@@ -88,6 +91,7 @@ def get_settings(**overrides) -> Settings:
         model_revision=e("PRAMANA_MODEL_REVISION") or None,
         model_path=e("PRAMANA_MODEL_PATH") or None,
         load_4bit=e("PRAMANA_LOAD_4BIT", "0").lower() in ("1", "true", "yes", "on"),
+        vocab_on_cpu=e("PRAMANA_VOCAB_ON_CPU", "0").lower() in ("1", "true", "yes", "on"),
         device=e("PRAMANA_DEVICE", "auto").lower(),
         max_new_tokens=_int("PRAMANA_MAX_NEW_TOKENS", 200, 16, 2048),
         context_tokens=_int("PRAMANA_CONTEXT_TOKENS", 2048, 256),

@@ -126,6 +126,23 @@ def clean_reply(text: str) -> str:
 
 
 # ---------------------------------------------------------------------------------------------- local
+def _on_cpu(mod, out_device: str):
+    """Keep `mod` (an embedding or the output layer) on the CPU in float32; it takes and returns tensors on
+    `out_device`. One token's output layer is ~0.5 GFLOP, milliseconds on a laptop CPU."""
+    import torch
+
+    class OnCpu(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.mod = mod.to("cpu", torch.float32)
+
+        def forward(self, x):
+            x = x.to("cpu") if not x.is_floating_point() else x.to("cpu", torch.float32)
+            return self.mod(x).to(out_device, torch.bfloat16)
+
+    return OnCpu()
+
+
 class LocalLLM(LLM):
     """AyurParam through Transformers. Loads once; uses the GPU when there is one."""
     name = "local"
@@ -145,14 +162,25 @@ class LocalLLM(LLM):
         # as in the model card: tokenizer without remote code, model with it
         self.tok = AutoTokenizer.from_pretrained(src, **{k: v for k, v in kw.items() if k != "trust_remote_code"})
         mkw = dict(kw)
-        if s.load_4bit and cuda:
+        if s.vocab_on_cpu and cuda:
+            mkw.update(torch_dtype=torch.bfloat16, low_cpu_mem_usage=True)   # load on the CPU, then split
+        elif s.load_4bit and cuda:
             from transformers import BitsAndBytesConfig
-            mkw["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.bfloat16)
+            mkw["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_compute_dtype=torch.bfloat16,
+                                                            bnb_4bit_quant_type="nf4")
             mkw["device_map"] = "auto"
+            # the parts 4-bit does not shrink (the 256k-word embedding and output layer) would otherwise load in
+            # float32, as stored: 2 GB each, which does not fit a 6 GB laptop GPU (tested 10 Dec 2026, RTX 3050)
+            mkw["torch_dtype"] = torch.bfloat16
         else:
             mkw["torch_dtype"] = torch.bfloat16 if cuda else torch.float32
         self.model = AutoModelForCausalLM.from_pretrained(src, **mkw)
-        if "device_map" not in mkw:
+        if s.vocab_on_cpu and cuda:
+            self.model.model.embed_tokens = _on_cpu(self.model.model.embed_tokens, "cuda")
+            self.model.lm_head = _on_cpu(self.model.lm_head, "cuda")
+            self.model.model.layers.to("cuda")
+            self.model.model.norm.to("cuda")
+        elif "device_map" not in mkw:
             self.model.to(self.device)
         self.model.eval()
         self.load_seconds = round(time.time() - t0, 1)
@@ -181,7 +209,15 @@ class LocalLLM(LLM):
                   eos_token_id=self.tok.eos_token_id, pad_token_id=self.tok.pad_token_id or self.tok.eos_token_id)
         with self._torch.no_grad():
             out = None
-            if getattr(self, "_cache_ok", True):
+            if getattr(self, "_lean_cache_ok", True):
+                try:
+                    out = self._greedy_cached(inputs["input_ids"], max_new, kw["repetition_penalty"])
+                except Exception as e:  # noqa: BLE001 - another transformers version: use generate() below
+                    log.warning("lean cached decoding failed (%r); falling back to generate()", e)
+                    self._lean_cache_ok = False
+                    if self.device == "cuda":
+                        self._torch.cuda.empty_cache()
+            if out is None and getattr(self, "_cache_ok", True):
                 try:
                     out = self.model.generate(**inputs, **kw)
                 except (TypeError, AttributeError):
@@ -193,6 +229,35 @@ class LocalLLM(LLM):
         with self._tok_lock:
             reply = self.tok.decode(out[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True)
         return clean_reply(reply)
+
+    def _greedy_cached(self, ids, max_new: int, penalty: float):
+        """Greedy decoding WITH the KV cache, computing the vocabulary logits for the last position only.
+        generate() makes float32 logits for every prompt position on the first step (256k vocabulary x 1,000 tokens
+        = 1 GB), which does not fit a 6 GB laptop GPU next to the 4-bit model. Same output as generate() with
+        do_sample=False and the same repetition penalty. Works with AyurParam's tuple cache (transformers 4.53.1;
+        tested on an RTX 3050 6 GB, 10 Dec 2026)."""
+        torch = self._torch
+        body = getattr(self.model, "model", None)
+        head = getattr(self.model, "lm_head", None)
+        if body is None or head is None:
+            raise RuntimeError("unexpected model layout")
+        eos = self.tok.eos_token_id
+        out = body(input_ids=ids, use_cache=True, return_dict=True)
+        past, hidden = out.past_key_values, out.last_hidden_state[:, -1, :]
+        if past is None:
+            raise RuntimeError("model returned no cache")
+        ids = ids.to(hidden.device)   # the embedding may sit on the CPU (PRAMANA_EMBED_ON_CPU) while the rest is on the GPU
+        for _ in range(max_new):
+            logits = head(hidden).float()
+            seen = logits.gather(1, ids)
+            logits.scatter_(1, ids, torch.where(seen < 0, seen * penalty, seen / penalty))
+            nxt = logits.argmax(dim=-1, keepdim=True)
+            ids = torch.cat([ids, nxt], dim=1)
+            if eos is not None and int(nxt) == eos:
+                break
+            out = body(input_ids=nxt, past_key_values=past, use_cache=True, return_dict=True)
+            past, hidden = out.past_key_values, out.last_hidden_state[:, -1, :]
+        return ids
 
     def _greedy_no_cache(self, ids, max_new: int, penalty: float):
         """Greedy decoding without the KV cache, as generate(use_cache=False) would do, but computing the
@@ -238,6 +303,7 @@ class LocalLLM(LLM):
             f = Path(self.s.model_path) / "REVISION"
             rev = f.read_text().strip() if f.exists() else "unknown (local folder)"
         return {"backend": self.name, "model": self.s.model_path or self.s.model, "revision": rev,
+                "vocab_on_cpu": self.s.vocab_on_cpu,
                 "device": self.device, "4bit": self.s.load_4bit, "load_seconds": self.load_seconds,
                 "context_tokens": self.s.context_tokens}
 

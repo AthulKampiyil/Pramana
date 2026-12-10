@@ -46,3 +46,37 @@ def test_lean_loop_matches_reference():
     ids = torch.tensor([[1, 2, 3, 2]])
     with torch.no_grad():
         assert torch.equal(llm._greedy_no_cache(ids, 12, 1.1), reference(llm.model, ids, 12, 1.1))
+
+
+class CachedBody(Body):
+    """Same maths as Body, with a running-sum 'cache' the way AyurParam returns past_key_values."""
+    def forward(self, input_ids=None, use_cache=False, past_key_values=None, return_dict=False):
+        from types import SimpleNamespace
+        x = self.emb(input_ids).cumsum(dim=1)
+        if past_key_values is not None:
+            x = x + past_key_values
+        return SimpleNamespace(last_hidden_state=torch.tanh(self.mix(x)), past_key_values=x[:, -1:, :])
+
+
+def test_cached_loop_matches_reference():
+    """10 Dec 2026: the KV-cache loop (5 s answers on a 6 GB laptop GPU) gives the same tokens as full greedy."""
+    from pramana.llm import LocalLLM
+    llm = LocalLLM.__new__(LocalLLM)
+    fake = Fake()
+    fake.model = CachedBody()
+    llm.model, llm.tok, llm._torch = fake, Tok(), torch
+    ids = torch.tensor([[1, 2, 3, 2]])
+    with torch.no_grad():
+        ref_model = Fake()
+        ref_model.model, ref_model.lm_head = Body(), fake.lm_head
+        assert torch.equal(llm._greedy_cached(ids, 12, 1.1), reference(ref_model, ids, 12, 1.1))
+
+
+def test_vocab_tables_on_cpu_give_the_same_numbers():
+    from pramana.llm import _on_cpu
+    emb, head = torch.nn.Embedding(11, 8), torch.nn.Linear(8, 11, bias=False)
+    ids = torch.tensor([[1, 2, 3]])
+    e2, h2 = _on_cpu(torch.nn.Embedding.from_pretrained(emb.weight.clone()), "cpu"), _on_cpu(head, "cpu")
+    assert torch.allclose(e2(ids).float(), emb(ids), atol=1e-2)
+    x = torch.randn(1, 8)
+    assert torch.allclose(h2(x).float(), head(x), atol=5e-2)
