@@ -126,6 +126,25 @@ def validate(data):
             elif "TBD" in r["verse_ref"]:
                 warnings.append(f"{tab} {r[idcol]}: verse number TBD")
 
+    # one id space in the graph (Claim.id is unique across all claim types): a clash would break the load halfway
+    seen: dict[str, str] = {}
+    for tab, idcol in CLAIM_TABS.items():
+        for v in data[tab][idcol]:
+            if v and v in seen and seen[v] != tab:
+                errors.append(f"{tab}: {idcol} '{v}' is also used in {seen[v]}")
+            seen.setdefault(v, tab)
+    if "synonyms" in data:
+        for i, r in data["synonyms"].iterrows():
+            if not str(r.get("synonym_iast", "")).strip():
+                errors.append(f"synonyms row {i + 2}: empty synonym_iast")
+    # CLAUDE.md rule 2: an agent's row is a draft until a person checks it
+    for tab in CLAIM_TABS:
+        df = data[tab]
+        if "entered_by" in df.columns and "checked_by" in df.columns:
+            for i, r in df.iterrows():
+                if r["status"] in ("accepted", "edited", "self_checked") and not str(r["checked_by"]).strip():
+                    errors.append(f"{tab} row {i + 2}: status '{r['status']}' but checked_by is empty")
+
     for i, r in data["properties"].iterrows():
         row = i + 2
         t = r["property_type"]

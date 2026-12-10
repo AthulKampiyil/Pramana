@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import os
 import math
 import pickle
 import sys
 from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 
 from pipeline.paryaya import sanskrit as sk
 
@@ -92,12 +94,27 @@ def _sheet_docs() -> list[Doc]:
     return docs
 
 
-def build(verbose: bool = True) -> "VerseIndex":
+def fingerprint() -> list:
+    """What the index was built from: every text file (name, size, mtime) and the sheet. A changed or newly
+    downloaded text makes the saved index stale, so it is rebuilt instead of silently reused (review, 10 Dec 2026)."""
+    from .graph import SHEET
+    files = sorted(f for f in SOURCES_DIR.rglob("*") if f.is_file() and not f.name.endswith(".part")) \
+        if SOURCES_DIR.exists() else []
+    files += [Path(SHEET)] if Path(SHEET).exists() else []
+    return [(str(f.relative_to(f.anchor)), f.stat().st_size, int(f.stat().st_mtime)) for f in files]
+
+
+def build(verbose: bool = True, save: bool = True) -> "VerseIndex":
+    fp = fingerprint()
     docs = _corpus_docs() + _commentary_docs() + _enighantu_docs() + _sheet_docs()
     toks = [doc_tokens(d.text) for d in docs]
-    INDEX_DIR.mkdir(parents=True, exist_ok=True)
-    with open(INDEX_FILE, "wb") as f:
-        pickle.dump({"version": VERSION, "docs": [tuple(vars(d).values()) for d in docs], "tokens": toks}, f)
+    if save:   # write next to the file, then rename: a reader never sees a half-written index
+        INDEX_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = INDEX_FILE.with_name(INDEX_FILE.name + f".{os.getpid()}.tmp")
+        with open(tmp, "wb") as f:
+            pickle.dump({"version": VERSION, "fingerprint": fp, "docs": [tuple(vars(d).values()) for d in docs],
+                         "tokens": toks}, f)
+        os.replace(tmp, INDEX_FILE)
     if verbose:
         by = Counter(f"{d.origin}:{d.source}" for d in docs)
         print(f"indexed {len(docs)} verses -> {INDEX_FILE}")
@@ -203,11 +220,19 @@ class VerseIndex:
 
 @lru_cache(maxsize=1)
 def get_index() -> VerseIndex:
+    """The saved index if it matches the texts on disk; otherwise rebuilt and saved. With PRAMANA_FETCH_TEXTS=1
+    (the public server) the missing texts are downloaded first, so the first build is the full corpus."""
+    if os.environ.get("PRAMANA_FETCH_TEXTS") == "1":
+        from pipeline.paryaya import sources
+        sources.ensure(names=sources.INDEX_TEXTS)
     if INDEX_FILE.exists():
-        with open(INDEX_FILE, "rb") as f:
-            data = pickle.load(f)
-        if data.get("version") == VERSION:
-            return VerseIndex([Doc(*t) for t in data["docs"]], data["tokens"])
+        try:
+            with open(INDEX_FILE, "rb") as f:
+                data = pickle.load(f)
+            if data.get("version") == VERSION and data.get("fingerprint") == fingerprint():
+                return VerseIndex([Doc(*t) for t in data["docs"]], data["tokens"])
+        except Exception:  # noqa: BLE001 - a broken file is rebuilt
+            pass
     return build(verbose=False)
 
 

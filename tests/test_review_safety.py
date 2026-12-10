@@ -100,3 +100,24 @@ def test_llm_classifier_can_raise_an_emergency():
         def generate(self, p, **k): return "emergency, child"
     emergency, _w = safety.check_input("my son is unwell", Fake())
     assert emergency
+
+
+# ---- questions that are about nothing the texts cover, and herb names that are ordinary words
+@pytest.mark.parametrize("q", ["", "???", "😀😀", "What is the capital of France?", "Tell me about ashwagandha"])
+def test_off_topic_or_empty_questions_are_not_answered_about_guduci(q):
+    from pramana.pipeline import answer
+    a = answer(q)
+    assert a.not_found and not a.evidence
+
+
+def test_a_concept_question_without_a_herb_says_the_herb_was_assumed():
+    from pramana.pipeline import answer
+    a = answer("What helps memory?")
+    assert a.herb == "guduci" and a.herb_assumed and a.evidence
+
+
+@pytest.mark.parametrize("q,herb", [("What is a medhya drug?", "guduci"),
+                                   ("I am sitting exams, what helps memory?", "guduci")])
+def test_unreviewed_candidate_names_do_not_pick_the_herb(q, herb):
+    from pramana import synonyms
+    assert synonyms.parse(q).herb == herb

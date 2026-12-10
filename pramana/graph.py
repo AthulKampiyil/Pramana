@@ -8,6 +8,7 @@ Cautions come from a `cautions` tab when the sheet has one; until then from `dat
 from __future__ import annotations
 
 import logging
+import threading
 from functools import lru_cache
 
 import pandas as pd
@@ -141,19 +142,31 @@ class Neo4jKB(SheetKB):
                "formulation": r["formulation"] or "", "faculty_affected": c.get("faculty", "")}
         return {k: ("" if v is None else v) for k, v in row.items()}
 
-    def _all(self, dravya_id: str) -> list[dict]:
+    def _all(self, dravya_id: str) -> list[dict] | None:
+        """All claims of a herb from the graph (cached), or None when the graph cannot be reached right now."""
         if dravya_id not in self._claims:
-            recs, _, _ = self.driver.execute_query(self.QUERY, d=dravya_id, database_=self.db)
+            try:
+                recs, _, _ = self.driver.execute_query(self.QUERY, d=dravya_id, database_=self.db)
+            except Exception as e:  # noqa: BLE001 - AuraDB paused / network: answer from the sheet this time
+                log.warning("Neo4j query failed (%s); using the data sheet for this answer", e)
+                KB_STATUS.update(backend="sheet", reason=f"Neo4j query failed: {type(e).__name__}")
+                return None
             self._claims[dravya_id] = [row for r in recs if (row := self.row_from_record(r, dravya_id))]
         return self._claims[dravya_id]
 
     def rows(self, tab: str, dravya_id: str, include_rejected: bool = False) -> list[dict]:
-        return [r for r in self._all(dravya_id)
-                if r["_tab"] == tab and (include_rejected or r.get("status") != "rejected")]
+        rows = self._all(dravya_id)
+        if rows is None:
+            return super().rows(tab, dravya_id, include_rejected)
+        return [r for r in rows if r["_tab"] == tab and (include_rejected or r.get("status") != "rejected")]
 
     def cautions(self, dravya_id: str) -> list[dict]:
         """Cautions from the graph; the sheet/CSV ones while the graph has none (no `cautions` tab loaded yet)."""
-        recs, _, _ = self.driver.execute_query(self.CAUTIONS, d=dravya_id, database_=self.db)
+        try:
+            recs, _, _ = self.driver.execute_query(self.CAUTIONS, d=dravya_id, database_=self.db)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Neo4j cautions query failed (%s); using the sheet", e)
+            return super().cautions(dravya_id)
         rows = [{**dict(r["c"]), "caution_id": r["c"].get("id", ""), "dravya_id": dravya_id,
                  "source_id": r["source_id"] or "", "verse_ref": r["verse_ref"] or ""} for r in recs]
         rows = [r for r in rows if r.get("status") != "rejected"]
@@ -164,8 +177,21 @@ class Neo4jKB(SheetKB):
 KB_STATUS: dict[str, str] = {"backend": "", "reason": ""}
 
 
-@lru_cache(maxsize=1)
+_KB_LOCK = threading.Lock()
+
+
 def get_kb() -> SheetKB:
+    """One knowledge base for the process. The lock stops the health check and the warm-up thread from opening it
+    twice at the same moment (review, 10 Dec 2026: that crashed the warm-up with a half-imported openpyxl)."""
+    with _KB_LOCK:
+        return _open_kb()
+
+
+get_kb.cache_clear = lambda: _open_kb.cache_clear()   # tests reset it as before
+
+
+@lru_cache(maxsize=1)
+def _open_kb() -> SheetKB:
     """PRAMANA_KB=auto: Neo4j when configured, else the sheet (the reason is recorded, never silent);
     neo4j: Neo4j or an error; sheet: always the sheet."""
     s = get_settings()
@@ -176,7 +202,7 @@ def get_kb() -> SheetKB:
     if s.use_graph:
         try:
             kb = Neo4jKB(s)
-            KB_STATUS.update(backend="neo4j", reason=f"connected to {s.neo4j_uri.split('@')[-1]}")
+            KB_STATUS.update(backend="neo4j", reason="connected")   # the host name is not shown to visitors
             return kb
         except Exception as e:  # noqa: BLE001 - in auto mode fall back so the app still answers
             if s.kb == "neo4j":
@@ -188,7 +214,9 @@ def get_kb() -> SheetKB:
     return SheetKB()
 
 
-def kb_status() -> dict[str, str]:
-    """Backend + reason, opening the knowledge base first if nothing has asked for it yet."""
-    get_kb()
+def kb_status(open_kb: bool = True) -> dict[str, str]:
+    """Backend + reason; opens the knowledge base first if nothing has asked for it yet (unless open_kb=False,
+    as for the health check, which must answer at once while the server starts)."""
+    if open_kb:
+        get_kb()
     return dict(KB_STATUS)

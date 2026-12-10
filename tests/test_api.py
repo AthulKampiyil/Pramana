@@ -65,3 +65,51 @@ def test_warm_up_can_be_switched_off(monkeypatch):
     with TestClient(api.app):
         pass
     assert calls == []
+
+
+# ---- deployment review, 10 Dec 2026 ------------------------------------------------------------------------
+Q = "Which form of Guḍūcī is used for memory?"
+
+
+def test_without_a_real_model_the_site_shows_evidence_not_mock_text(monkeypatch):
+    monkeypatch.setattr(api, "cached", lambda: ({}, {}))
+    a = client.post("/api/ask", json={"question": Q}).json()
+    assert a["evidence_only"] and a["notice"] and a["evidence"]
+    assert not a["verified"] and not a["unverified"] and a["backend"] == "none"
+
+
+def test_mock_answers_only_when_asked_for(monkeypatch):
+    monkeypatch.setattr(api, "cached", lambda: ({}, {}))
+    monkeypatch.setenv("PRAMANA_MOCK_ANSWERS", "1")
+    a = client.post("/api/ask", json={"question": Q}).json()
+    assert not a["evidence_only"] and a["verified"]
+    eids = {e["eid"] for e in a["evidence"]}
+    assert all(set(s["citations"]) <= eids for s in a["verified"])
+
+
+def test_a_down_model_gives_evidence_not_a_500(monkeypatch):
+    monkeypatch.setattr(api, "cached", lambda: ({}, {}))
+    monkeypatch.setattr(api, "live_answers", lambda: True)
+
+    class Down:
+        name = "remote"
+        exact_tokens = False
+        def count_tokens(self, p, system=None): return len(p) // 4
+        def generate(self, *a, **k): raise OSError("connection refused")
+    monkeypatch.setattr(api, "engine", lambda: Down())
+    r = client.post("/api/ask", json={"question": Q})
+    assert r.status_code == 200 and r.json()["evidence_only"] and "could not be reached" in r.json()["notice"]
+
+
+def test_meta_never_shows_the_worker_url_or_model_folder(monkeypatch):
+    meta = {"built_at": "x", "llm": {"backend": "remote", "url": "http://10.0.0.5:8765", "model": "AyurParam",
+                                     "device": "cuda", "model_path": "/scratch/u/models"}}
+    monkeypatch.setattr(api, "cached", lambda: (meta, {}))
+    m = client.get("/api/meta").json()
+    assert "10.0.0.5" not in str(m) and "/scratch" not in str(m)
+    assert m["cache"]["llm"]["device"] == "cuda" and m["live_answers"] is False
+
+
+def test_off_topic_question_is_not_found():
+    a = client.post("/api/ask", json={"question": "What is the capital of France?"}).json()
+    assert a["not_found"] and not a["evidence"]

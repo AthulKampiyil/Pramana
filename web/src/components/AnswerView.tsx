@@ -7,7 +7,7 @@ import { EvidenceCard } from './EvidenceCard'
 type Tab = 'answer' | 'evidence' | 'disagree' | 'plain'
 
 export function AnswerView({ a, disclaimer }: { a: Answer; disclaimer: string }) {
-  const [tab, setTab] = useState<Tab>('answer')
+  const [tab, setTab] = useState<Tab>(a.evidence_only && a.evidence.length ? 'evidence' : 'answer')
   const [flash, setFlash] = useState<string>('')
   const cards = useRef<Record<string, HTMLElement | null>>({})
   const ev = useMemo(() => Object.fromEntries(a.evidence.map((e) => [e.eid, e])), [a.evidence])
@@ -23,7 +23,11 @@ export function AnswerView({ a, disclaimer }: { a: Answer; disclaimer: string })
     window.setTimeout(() => setFlash(''), 1800)
   }
 
-  const src = a.from_cache ? `Precomputed · ${a.built_with || a.backend}` : `Live · ${a.backend}`
+  const src = a.from_cache
+    ? `Precomputed · ${a.built_with || a.backend}`
+    : a.evidence_only
+      ? 'Sources only · no AI answer'
+      : `Live · ${a.backend}`
   const review = weakest(a.evidence.map((e) => e.status))
 
   return (
@@ -32,7 +36,8 @@ export function AnswerView({ a, disclaimer }: { a: Answer; disclaimer: string })
         <h2 lang={lang}>{a.question}</h2>
         <div className="meta">
           <Chip>{src}</Chip>
-          <Chip>Verifier: {a.verify_mode}</Chip>
+          {!a.evidence_only && <Chip>Verifier: {a.verify_mode}</Chip>}
+          {a.herb_assumed && !a.not_found && <Chip>No herb named: shown for Guḍūcī</Chip>}
           {a.facts_backend && <Chip>{factsLabel(a.facts_backend)}</Chip>}
           {a.evidence.length > 0 && review && <StatusBadge status={review} />}
         </div>
@@ -54,13 +59,26 @@ export function AnswerView({ a, disclaimer }: { a: Answer; disclaimer: string })
         </div>
       ) : (
         <>
+          {a.evidence_only && a.notice && (
+            <div className="alert info" role="status">
+              <span className="alert-ico" aria-hidden>
+                i
+              </span>
+              <div>
+                <h3>Source passages only</h3>
+                <p>{a.notice}</p>
+              </div>
+            </div>
+          )}
           <Warnings a={a} />
-          <Stats a={a} />
+          {!a.evidence_only && <Stats a={a} />}
 
           <div className="tabs" role="tablist">
-            <TabButton id="answer" tab={tab} setTab={setTab}>
-              Answer
-            </TabButton>
+            {(!a.evidence_only || a.not_found) && (
+              <TabButton id="answer" tab={tab} setTab={setTab}>
+                Answer
+              </TabButton>
+            )}
             <TabButton id="evidence" tab={tab} setTab={setTab}>
               Evidence <span className="count">{a.evidence.length}</span>
             </TabButton>

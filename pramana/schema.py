@@ -1,7 +1,7 @@
 """Data objects passed between the pipeline steps and saved in the answer cache (JSON)."""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 
 
 @dataclass
@@ -67,6 +67,7 @@ class Answer:
     question: str
     language: str = "en"
     herb: str = ""
+    herb_assumed: bool = False       # no herb named in the question: the answer is about Guḍūcī (D1)
     emergency: bool = False
     warnings: list[Warning] = field(default_factory=list)
     verified: list[Sentence] = field(default_factory=list)
@@ -83,6 +84,10 @@ class Answer:
     hindi_mode: str = ""             # Hindi questions: translate (answer + verify in English, then translate) | direct
     timings: dict[str, float] = field(default_factory=dict)
     from_cache: bool = False
+    # no language model answered (public server without a GPU, or the model is offline/busy): the answer is the
+    # retrieved source passages and the safety warnings only, with no generated sentences
+    evidence_only: bool = False
+    notice: str = ""
     # 2,048-token budget (PLAN §3.4.4): prompt_tokens, limit, evidence_in / evidence_kept, dropped E-ids,
     # shortened (evidence text cut), exact (AyurParam's tokenizer, not an estimate), over_limit
     budget: dict = field(default_factory=dict)
@@ -92,10 +97,14 @@ class Answer:
 
     @classmethod
     def from_dict(cls, d: dict) -> "Answer":
-        d = dict(d)
-        d["warnings"] = [Warning(**w) for w in d.get("warnings", [])]
-        d["verified"] = [Sentence(**s) for s in d.get("verified", [])]
-        d["unverified"] = [Sentence(**s) for s in d.get("unverified", [])]
-        d["evidence"] = [Evidence(**e) for e in d.get("evidence", [])]
-        d["disagreements"] = [Disagreement(**x) for x in d.get("disagreements", [])]
+        # unknown keys are dropped: a cache written by a newer or older version still loads (review, 10 Dec 2026)
+        def only(kls, x: dict) -> dict:
+            names = {f.name for f in fields(kls)}
+            return {k: v for k, v in x.items() if k in names}
+        d = only(cls, d)
+        d["warnings"] = [Warning(**only(Warning, w)) for w in d.get("warnings", [])]
+        d["verified"] = [Sentence(**only(Sentence, s)) for s in d.get("verified", [])]
+        d["unverified"] = [Sentence(**only(Sentence, s)) for s in d.get("unverified", [])]
+        d["evidence"] = [Evidence(**only(Evidence, e)) for e in d.get("evidence", [])]
+        d["disagreements"] = [Disagreement(**only(Disagreement, x)) for x in d.get("disagreements", [])]
         return cls(**d)

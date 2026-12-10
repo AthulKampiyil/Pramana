@@ -1,0 +1,21 @@
+# Render Blueprint (render.com, Free instance: 512 MB RAM, sleeps after 15 min idle, wakes in about a minute).
+# Dashboard -> New -> Blueprint -> pick this repo. Secrets marked sync: false are typed into the dashboard, never git.
+services:
+  - type: web
+    name: pramana
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: false            # deploy by hand from the dashboard after a reviewed merge
+    envVars:
+      - key: PRAMANA_LLM
+        value: mock              # no model on this host; demo answers come from data/cache/demo_answers.json
+      - key: PRAMANA_FETCH_TEXTS
+        value: "1"
+      - key: NEO4J_URI           # optional: AuraDB facts; leave empty to read the sheet in the image
+        sync: false
+      - key: NEO4J_USER
+        sync: false
+      - key: NEO4J_PASSWORD
+        sync: false

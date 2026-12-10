@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ask, getMeta } from './api'
+import { ask, getMetaWithRetry } from './api'
 import { AnswerView } from './components/AnswerView'
 import { StatusBadge } from './components/Badge'
 import { STATUS, STEPS, factsLabel } from './labels'
@@ -36,7 +36,7 @@ export default function App() {
   const resultRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    getMeta().then(setMeta, (e: Error) => setMetaError(e.message))
+    getMetaWithRetry().then(setMeta, (e: Error) => setMetaError(e.message))
   }, [])
 
   useEffect(() => {
@@ -157,6 +157,13 @@ export default function App() {
           <p className="lede">
             Ask the classical texts about <b>Guḍūcī (Giloy) as a Medhya Rasāyana</b>. AyurParam writes every answer
             only from the verses it finds, cites a source for each sentence, and a verifier checks it.
+            {meta && meta.live_answers === false && (
+              <>
+                {' '}
+                On this server the demo questions have full answers; for other questions it shows the source
+                passages it finds.
+              </>
+            )}
           </p>
           <ol className="steps">
             {STEPS.map((s, i) => (
@@ -192,7 +199,11 @@ export default function App() {
           </button>
           <p className="hint">
             Sanskrit terms in IAST or Devanagari. Demo questions open instantly
-            {meta?.slow_live ? '; other questions run AyurParam on CPU and can take a few minutes.' : '.'}
+            {meta?.live_answers === false
+              ? '; other questions show the source passages only (no AI answer on this server).'
+              : meta?.slow_live
+                ? '; other questions run AyurParam live and can take a minute or more.'
+                : '.'}
           </p>
         </form>
 

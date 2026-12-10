@@ -2,7 +2,11 @@ name: tests
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   pytest:
@@ -41,3 +45,17 @@ jobs:
         run: npm run lint
       - name: Type-check and build
         run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t pramana .
+      - name: Start it and check health (sheet + cached answers, no texts)
+        run: |
+          docker run -d --name p -p 7860:7860 -e PRAMANA_FETCH_TEXTS=0 pramana
+          for i in $(seq 30); do curl -fs localhost:7860/api/health && break; sleep 2; done
+          curl -fs localhost:7860/api/meta > /dev/null
+          docker logs p

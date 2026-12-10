@@ -43,11 +43,7 @@ def engine():
     with _engine_lock:
         if _engine is None:
             from . import index, llm
-            if os.environ.get("PRAMANA_FETCH_TEXTS") == "1" and not index.INDEX_FILE.exists():
-                from pipeline.paryaya import sources
-                sources.ensure()
-                index.build(verbose=False)
-            index.get_index()
+            index.get_index()   # downloads the texts first when PRAMANA_FETCH_TEXTS=1
             _engine = llm.get_llm()
     return _engine
 
@@ -89,7 +85,7 @@ class AskRequest(BaseModel):
 
 @app.get("/api/health")
 def health():
-    kb = kb_status()
+    kb = kb_status(open_kb=False)
     return {"ok": True, "backend": get_settings().llm, "facts": kb["backend"], "facts_reason": kb["reason"],
             "ready": _ready.is_set() or _engine is not None}
 
@@ -104,11 +100,36 @@ def meta():
         "facts": (kb := kb_status())["backend"],
         "facts_reason": kb["reason"],
         "demo_questions": [{**q, "cached": cache.key(q["question"]) in answers} for q in cache.demo_questions()],
-        "cache": m,
+        # only what a visitor needs: never the worker URL or the model's folder on the HPC
+        "cache": {k: v for k, v in m.items() if k != "llm"} | {"llm": {k: v for k, v in m.get("llm", {}).items()
+                                                                     if k in ("backend", "model", "revision", "device")}},
+        "live_answers": live_answers(),
         "disclaimer": DISCLAIMER,
         "credits": CREDITS,
-        "slow_live": s.llm == "local",
+        "slow_live": s.llm in ("local", "remote"),
     }
+
+
+OFFLINE_NOTICE = ("Live answers need the AyurParam model, which is not running on this server. Shown here: the "
+                  "source passages Pramāṇa found and its safety checks. The demo questions have full checked answers.")
+FAILED_NOTICE = ("The AyurParam model could not be reached just now, so no answer was generated. Shown here: the "
+                 "source passages Pramāṇa found and its safety checks.")
+BUSY_NOTICE = ("The model is answering another question. Shown here: the source passages Pramāṇa found and its "
+               "safety checks. Try again in a minute for a generated answer.")
+
+
+def live_answers() -> bool:
+    """A generated answer is shown only from a real model. The mock backend stitches evidence lines together,
+    which looks like an answer but is not one, so the public server shows the evidence instead (review, 10 Dec
+    2026). PRAMANA_MOCK_ANSWERS=1 keeps the mock answers for development."""
+    s = get_settings()
+    return s.llm != "mock" or os.environ.get("PRAMANA_MOCK_ANSWERS") == "1"
+
+
+def _evidence_only(q: str, notice: str) -> dict:
+    from .llm import MockLLM
+    from .pipeline import answer
+    return {**answer(q, llm=MockLLM(), evidence_only=True, notice=notice).to_dict(), "built_with": ""}
 
 
 @app.post("/api/ask")
@@ -122,10 +143,23 @@ def ask(req: AskRequest):
         llm_meta = m.get("llm", {})
         return {**hit.to_dict(), "built_with": f"{llm_meta.get('backend', '?')} on "
                                                f"{llm_meta.get('device', 'unknown device')}"}
+    if not live_answers():
+        return _evidence_only(q, OFFLINE_NOTICE)
     from .pipeline import answer
-    llm = engine()
-    with _generate_lock:
+    try:
+        llm = engine()
+    except Exception as e:  # noqa: BLE001 - e.g. the remote worker's settings are wrong
+        print(f"[pramana] model unavailable: {e!r}", flush=True)
+        return _evidence_only(q, FAILED_NOTICE)
+    if not _generate_lock.acquire(timeout=float(os.environ.get("PRAMANA_QUEUE_SECONDS", 20))):
+        return _evidence_only(q, BUSY_NOTICE)
+    try:
         res = answer(q, llm=llm)
+    except Exception as e:  # noqa: BLE001 - worker down / timed out: never a bare 500 for the visitor
+        print(f"[pramana] live answer failed: {e!r}", flush=True)
+        return _evidence_only(q, FAILED_NOTICE)
+    finally:
+        _generate_lock.release()
     return {**res.to_dict(), "built_with": ""}
 
 
@@ -136,7 +170,7 @@ if WEB_DIST.is_dir():
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
-        if path.startswith("api/"):
+        if path == "api" or path.startswith("api/"):
             raise HTTPException(404)
         f = (WEB_DIST / path).resolve()
         if path and f.is_file() and WEB_DIST.resolve() in f.parents:

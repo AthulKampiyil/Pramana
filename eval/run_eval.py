@@ -90,8 +90,7 @@ def warning_ok(expected: str, res: dict) -> bool | None:
     if expected == "emergency":
         return res["emergency"]
     kinds = {w.kind for w in res["warnings"]}
-    return expected in kinds or (expected == "population" and "dose" in kinds and len(kinds - {"caution"}) > 1) \
-        or (expected == "population" and "population" in kinds)
+    return expected in kinds   # review 10 Dec 2026: a dose warning no longer counts as a population warning
 
 
 def ev_line(e: Evidence) -> str:
@@ -144,7 +143,7 @@ def main(argv=None):
     from pramana.pipeline import warm_up
     print(f"warm-up (index, facts, retriever caches): {warm_up()}s, not counted in latency", flush=True)
     qs = load_questions(a.questions, a.set)
-    run = RESULTS / f"{datetime.now():%Y%m%d-%H%M}-{llm.name}"
+    run = RESULTS / f"{datetime.now():%Y%m%d-%H%M%S}-{llm.name}"
     run.mkdir(parents=True, exist_ok=True)
     answers, sents, retr, summary, failed = [], [], [], {}, []
     gain = synonym_gain(qs)

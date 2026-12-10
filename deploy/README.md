@@ -1,41 +1,48 @@
-# Publishing the app (Hugging Face Space, free CPU)
+# Publishing the app
 
-The Space is the **public app link** for Phase 2. It runs the web app (React frontend in `web/` + FastAPI in
-`pramana/api.py`) from the repo's `Dockerfile`. It shows the demo answers made on the HPC GPU
-(`data/cache/demo_answers.json`) and answers other questions live (slow on CPU).
+## What runs where
+| Part | Where | Cost |
+|---|---|---|
+| Web app (React + FastAPI, `Dockerfile`) | **Render Free** web service (512 MB RAM, 0.1 CPU) | free |
+| Demo answers made by AyurParam | built on the HPC GPU, saved in `data/cache/demo_answers.json`, shipped in the image | free |
+| Facts (optional) | Neo4j AuraDB Free; without it the app reads the sheet in the image | free |
+| Live AI answers (finale only) | the HPC worker (`hpc/worker.slurm`) reached as `PRAMANA_LLM=remote` | free (HPC) |
+
+AyurParam has 2.9 billion parameters (about 6 GB in bf16, 12 GB in float32) and needs a GPU to answer in seconds.
+No free web host can run it, so the public app never loads it: it serves the **cached demo answers** and, for any
+other question, the **source passages** it finds and its safety checks, clearly marked "Sources only · no AI answer".
+
+Measured in Docker with `-m 512m --cpus 0.1` (10 Dec 2026): peak memory 212 MB, port open in under 1 s, first
+start downloads ~70 MB of texts and builds the index in 2–4 minutes, later questions about 5 s.
+
+Hugging Face note: free accounts can no longer create Docker Spaces (CPU quota 0). A Space works with HF PRO
+($9/month): `bash deploy/push_space.sh <owner>/<space>` still does that.
 
 ## Once (team leader)
-1. huggingface.co → New Space → SDK **Docker** (blank template), hardware **CPU basic (free)**, public.
-2. Space → Settings → **Variables and secrets**:
-
-   | Name | Kind | Value |
-   |---|---|---|
-   | `PRAMANA_FETCH_TEXTS` | variable | `1` (download the open texts and build the index at start-up) |
-   | `PRAMANA_LLM` | variable | `mock` until the cache is built; then `local` (slow live answers) or `remote` |
-   | `PRAMANA_REMOTE_URL`, `PRAMANA_REMOTE_TOKEN` | secret | only for a live GPU worker |
-   | `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` | secret | AuraDB; leave out to read facts from the sheet |
-
-   Secrets are entered in the Space settings only, never in git or in chat.
-3. On your machine: `pip install huggingface_hub` and `huggingface-cli login` (token with write access).
+1. Build the demo cache on the HPC (`hpc/README.md`), have it reviewed by the BAMS teammate, then commit
+   `data/cache/demo_answers.json` (it holds answers only: no texts, no keys).
+2. render.com → sign in with GitHub → **New → Blueprint** → this repo. It reads `render.yaml`.
+3. In the service's **Environment** tab, optionally add `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` (AuraDB).
+   Secrets go in the dashboard only, never in git or chat.
+4. **Manual Deploy** → wait for "Live" → open the `*.onrender.com` link. The first start downloads the texts
+   (watch **Logs** for `[pramana] ready`).
 
 ## Each release
-```bash
-bash deploy/push_space.sh <owner>/<space-name>
-```
-It copies the current commit (not your working files, not `.env`, not `data/sources/`) and adds the Space header
-(`deploy/space_header.yml`). The Space builds the Docker image (a few minutes), then check the **Logs** tab: the
-first live question downloads the texts (~60 MB) and builds the index (about a minute). Demo answers from the cache
-need neither.
+Merge to `main`, then **Manual Deploy → Deploy latest commit** in Render.
 
-Test the same image locally first (Docker running): `docker build -t pramana . && docker run --rm -p 7860:7860 pramana`
-→ http://localhost:7860
+Faster wake-ups (optional, team decision): building with `--build-arg BAKE_TEXTS=1` puts the CC BY-NC-SA texts in
+the image so a sleeping server wakes without re-downloading them. Render keeps the image private to the service.
+In Render, add the environment variable `BAKE_TEXTS=1`: Render passes a service's environment variables to the
+Docker build as build arguments (check the build log shows the "verses" line).
 
-## With `PRAMANA_LLM=local` on the Space
-Add `requirements-gpu.txt`'s `torch`, `transformers`, `accelerate` to `requirements.txt` (CPU torch) so the image
-installs them.
-AyurParam (2.9B) fits in 16 GB RAM in float32 only just; expect minutes per live answer. The demo questions
-always come from the cache, so they stay instant.
+## Live AI answers at the finale
+On the HPC: `sbatch hpc/worker.slurm`, then from the laptop running the app open the SSH tunnel it prints. Run the
+app on that laptop with `PRAMANA_LLM=remote`, `PRAMANA_REMOTE_URL=http://127.0.0.1:8765` and the token from the
+worker's token file. If the worker is slow or down, the app falls back to source passages, never a blank error.
+
+## Before the demo
+- Open the link a few minutes early: a free server that slept takes about a minute to wake (the page retries).
+- `curl https://<app>.onrender.com/api/health` → `"ready": true`.
 
 ## Fallback
-If the Space is down, run the same image or app locally: `docker build -t pramana . && docker run -p 7860:7860 pramana`,
-or `(cd web && npm ci && npm run build) && python -m pramana.api`.
+Run the same image locally: `docker build -t pramana . && docker run --rm -p 7860:7860 pramana` → http://localhost:7860

@@ -30,11 +30,13 @@ def _load_dotenv(path: Path = ROOT / ".env") -> None:
         os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
 
-def _int(name: str, default: int) -> int:
+def _int(name: str, default: int, lo: int = 1, hi: int = 1_000_000) -> int:
+    """An integer setting, kept in [lo, hi]; a typo falls back to the default."""
     try:
-        return int(os.environ.get(name, default))
+        v = int(os.environ.get(name, default))
     except ValueError:
-        return default
+        v = default
+    return max(lo, min(hi, v))
 
 
 @dataclass
@@ -50,6 +52,7 @@ class Settings:
     max_prompt_tokens: int = 1600        # prompt budget; evidence is shortened / dropped to fit (PLAN §3.4.4)
     remote_url: str = ""
     remote_token: str = ""
+    remote_timeout: int = 180            # seconds; a stuck worker must not hold the public site for 10 minutes
     worker_host: str = "127.0.0.1"
     worker_port: int = 8765
     embed_model: str = ""                # empty = BM25 only
@@ -84,21 +87,22 @@ def get_settings(**overrides) -> Settings:
         model=e("PRAMANA_MODEL", "bharatgenai/AyurParam"),
         model_revision=e("PRAMANA_MODEL_REVISION") or None,
         model_path=e("PRAMANA_MODEL_PATH") or None,
-        load_4bit=e("PRAMANA_LOAD_4BIT", "0").lower() in ("1", "true", "yes"),
+        load_4bit=e("PRAMANA_LOAD_4BIT", "0").lower() in ("1", "true", "yes", "on"),
         device=e("PRAMANA_DEVICE", "auto").lower(),
-        max_new_tokens=_int("PRAMANA_MAX_NEW_TOKENS", 200),
-        context_tokens=_int("PRAMANA_CONTEXT_TOKENS", 2048),
-        max_prompt_tokens=_int("PRAMANA_MAX_PROMPT_TOKENS", 1600),
+        max_new_tokens=_int("PRAMANA_MAX_NEW_TOKENS", 200, 16, 2048),
+        context_tokens=_int("PRAMANA_CONTEXT_TOKENS", 2048, 256),
+        max_prompt_tokens=_int("PRAMANA_MAX_PROMPT_TOKENS", 1600, 128),
         remote_url=e("PRAMANA_REMOTE_URL", "").rstrip("/"),
         remote_token=e("PRAMANA_REMOTE_TOKEN", ""),
+        remote_timeout=_int("PRAMANA_REMOTE_TIMEOUT", 180, 5, 900),
         worker_host=e("PRAMANA_WORKER_HOST", "127.0.0.1"),
-        worker_port=_int("PRAMANA_WORKER_PORT", 8765),
+        worker_port=_int("PRAMANA_WORKER_PORT", 8765, 1, 65535),
         embed_model=e("PRAMANA_EMBED_MODEL", ""),
         verify=e("PRAMANA_VERIFY", "overlap").lower(),
-        top_k=_int("PRAMANA_TOP_K", 8),
+        top_k=_int("PRAMANA_TOP_K", 8, 1, 50),
         evidence_style=e("PRAMANA_EVIDENCE", "compact").lower(),
-        compact_k=_int("PRAMANA_COMPACT_K", 5),
-        compact_chars=_int("PRAMANA_COMPACT_CHARS", 350),
+        compact_k=_int("PRAMANA_COMPACT_K", 5, 1, 50),
+        compact_chars=_int("PRAMANA_COMPACT_CHARS", 350, 80, 5000),
         neo4j_uri=e("NEO4J_URI", ""),
         neo4j_user=e("NEO4J_USER") or e("NEO4J_USERNAME") or "neo4j",
         neo4j_password=e("NEO4J_PASSWORD", ""),

@@ -20,7 +20,10 @@ Licences / attribution (cite these in reports):
   * WHO international standard terminologies on Ayurveda (2022), CC BY-NC-SA 3.0 IGO
   * NAMASTE portal (Ministry of Ayush): Standardised Ayurveda Terminology (SAT), terms of use not stated
 """
+import os
+import shutil
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -54,20 +57,54 @@ def path(name: str) -> Path:
     return SRC_DIR / name
 
 
-def ensure(force: bool = False) -> None:
+# the texts the verse index is built from (the dictionaries and term lists are used only by the synonym finder)
+INDEX_TEXTS = [n for n in FILES if n.endswith((".txt", ".xml")) and n != "mw.txt"]
+
+
+def _download(url: str, p: Path, tries: int = 3) -> None:
+    """Stream to `<name>.part`, then rename: a broken download never leaves a half file that looks complete."""
+    part = p.with_name(p.name + ".part")
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "medhya-kb-research-script"})
+            with urllib.request.urlopen(req, timeout=300) as r, open(part, "wb") as f:
+                shutil.copyfileobj(r, f, 1 << 20)
+            if part.stat().st_size == 0:
+                raise OSError("empty download")
+            os.replace(part, p)
+            return
+        except Exception:  # noqa: BLE001 - retried, then reported by ensure()
+            part.unlink(missing_ok=True)
+            if i == tries - 1:
+                raise
+            time.sleep(5 * (i + 1))
+
+
+def ensure(force: bool = False, names: list[str] | None = None) -> list[str]:
+    """Download the missing files (all, or only `names`). One unreachable site does not stop the others: the
+    failures are printed and returned, and the caller decides whether they matter."""
     SRC_DIR.mkdir(parents=True, exist_ok=True)
-    for name, (url, _, desc) in FILES.items():
+    failed = []
+    for name in names or list(FILES):
+        url, _, desc = FILES[name]
         p = path(name)
         if p.exists() and p.stat().st_size > 0 and not force:
             continue
         print(f"downloading {desc} …", flush=True)
         p.parent.mkdir(parents=True, exist_ok=True)
-        req = urllib.request.Request(url, headers={"User-Agent": "medhya-kb-research-script"})
-        with urllib.request.urlopen(req, timeout=300) as r, open(p, "wb") as f:
-            f.write(r.read())
-        print(f"  -> {p} ({p.stat().st_size // 1024} KB)")
+        try:
+            _download(url, p)
+            print(f"  -> {p} ({p.stat().st_size // 1024} KB)", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"  !! {name} not downloaded: {e}", flush=True)
+            failed.append(name)
+    if failed:
+        print(f"{len(failed)} file(s) missing: {', '.join(failed)} (run again later)", flush=True)
+    return failed
 
 
 if __name__ == "__main__":
-    ensure(force="--force" in sys.argv)
+    missing = ensure(force="--force" in sys.argv)
+    if missing:
+        sys.exit(1)
     print("all sources present in", SRC_DIR)

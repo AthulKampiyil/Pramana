@@ -10,10 +10,11 @@ pip install -q --upgrade pip
 pip install -q -r requirements.txt -r requirements-gpu.txt
 
 [ -f .env ] || cp .env.example .env
+set -a; . ./.env; set +a          # PRAMANA_MODEL_REVISION etc. must reach the download below
 mkdir -p logs
 
 echo "== texts"
-python -m pipeline.paryaya.sources
+python -m pipeline.paryaya.sources || echo "!! some texts are missing (see above); run this script again later"
 echo "== verse index"
 python -m pramana.index build
 
@@ -27,6 +28,7 @@ path = snapshot_download(os.environ.get("PRAMANA_MODEL", "bharatgenai/AyurParam"
 from huggingface_hub import HfApi
 info = HfApi().model_info(os.environ.get("PRAMANA_MODEL", "bharatgenai/AyurParam"), revision=rev)
 print("downloaded to", path)
+open("models/AyurParam/REVISION", "w").write(info.sha + "\n")   # what was actually downloaded
 print("PIN THIS in .env -> PRAMANA_MODEL_REVISION=" + info.sha)
 EOF
 

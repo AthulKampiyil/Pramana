@@ -35,3 +35,16 @@ def test_cautions_tab_is_optional_and_checked():
     errors, _w, _v = build_kb.validate(data)
     assert any("cautions row 2: unknown dravya_id" in e for e in errors)
     assert any("cautions row 3: empty status" in e for e in errors)
+
+
+def test_validation_catches_rows_that_would_break_the_graph_load():
+    """Review 10 Dec 2026: an id shared by two claim tabs, an empty synonym, an 'accepted' row nobody checked."""
+    data = build_kb.load_sheet(build_kb.DEFAULT_SHEET)
+    data["synonyms"].loc[0, "syn_id"] = data["properties"].loc[0, "claim_id"]
+    data["synonyms"].loc[1, "synonym_iast"] = ""
+    data["properties"].loc[1, "status"] = "accepted"
+    data["properties"].loc[1, "checked_by"] = ""
+    errors = build_kb.validate(data)[0]
+    assert any("is also used in" in e for e in errors)
+    assert any("empty synonym_iast" in e for e in errors)
+    assert any("checked_by is empty" in e for e in errors)

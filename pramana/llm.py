@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import logging
 import math
 import re
@@ -232,7 +233,11 @@ class LocalLLM(LLM):
         return {k: v[:, -keep:] for k, v in inputs.items()}, min_new
 
     def info(self) -> dict:
-        return {"backend": self.name, "model": self.s.model_path or self.s.model, "revision": self.s.model_revision,
+        rev = self.s.model_revision
+        if self.s.model_path:   # weights from a folder: report what hpc/setup.sh actually downloaded, not .env
+            f = Path(self.s.model_path) / "REVISION"
+            rev = f.read_text().strip() if f.exists() else "unknown (local folder)"
+        return {"backend": self.name, "model": self.s.model_path or self.s.model, "revision": rev,
                 "device": self.device, "4bit": self.s.load_4bit, "load_seconds": self.load_seconds,
                 "context_tokens": self.s.context_tokens}
 
@@ -242,10 +247,10 @@ class RemoteLLM(LLM):
     """Calls the worker (`python -m pramana.worker`) over HTTP: POST /generate {prompt, max_new_tokens, system}."""
     name = "remote"
 
-    def __init__(self, s: Settings, timeout: int = 600):
+    def __init__(self, s: Settings, timeout: int | None = None):
         if not s.remote_url:
             raise ValueError("PRAMANA_LLM=remote needs PRAMANA_REMOTE_URL (e.g. http://127.0.0.1:8765)")
-        self.s, self.timeout = s, timeout
+        self.s, self.timeout = s, timeout or s.remote_timeout
 
     def _post(self, path: str, payload: dict | None) -> dict:
         data = json.dumps(payload).encode() if payload is not None else None
@@ -273,6 +278,8 @@ class RemoteLLM(LLM):
                     raise
                 self._count_ok = False
                 print("[llm] worker has no /count endpoint; estimating prompt tokens", flush=True)
+            except (urllib.error.URLError, TimeoutError, OSError) as e:   # worker unreachable: generate() will say so
+                print(f"[llm] worker /count failed ({e}); estimating prompt tokens", flush=True)
         return super().count_tokens(prompt, system)
 
     @property

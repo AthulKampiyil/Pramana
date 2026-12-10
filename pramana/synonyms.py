@@ -70,9 +70,37 @@ def name_table() -> dict[str, dict[str, str]]:
         names = table.setdefault(d["dravya_id"], {})
         for n in [d["name_iast"], d["name_dev"], d.get("botanical_name", "")] + COMMON_NAMES.get(d["dravya_id"], []):
             _add(names, n)
-        for r in kb.rows("synonyms", d["dravya_id"]) + kb.synonym_candidates(d["dravya_id"]):
+        for r in kb.rows("synonyms", d["dravya_id"]):
             _add(names, r.get("synonym_iast", ""))
             _add(names, r.get("synonym_dev", ""))
+    return table
+
+
+@lru_cache(maxsize=1)
+def _concept_words() -> set[str]:
+    """Folded words that are concepts or properties, never herb names (medhyā is also 'medhya')."""
+    out = {fold(t) for t in MEDHYA_TERMS}
+    for _triggers, terms in CONCEPTS.values():
+        out |= {fold(t) for t in terms}
+    return out
+
+
+@lru_cache(maxsize=1)
+def candidate_names() -> dict[str, dict[str, str]]:
+    """Unreviewed Paryāya Finder names: recognised only as an exact word, and never when the word is also a concept
+    ("What is a medhya drug?" is not about Śaṅkhapuṣpī; "sitting" is not sitā) (review, 10 Dec 2026)."""
+    kb = get_kb()
+    table: dict[str, dict[str, str]] = {}
+    blocked = _concept_words()
+    for d in kb.dravyas():
+        names = table.setdefault(d["dravya_id"], {})
+        for r in kb.synonym_candidates(d["dravya_id"]):
+            for n in (r.get("synonym_iast", ""), r.get("synonym_dev", "")):
+                before = set(names)
+                _add(names, n)
+                for k in set(names) - before:
+                    if k in blocked or len(k) < 4:
+                        del names[k]
     return table
 
 
@@ -87,7 +115,8 @@ def _add(names: dict, n: str) -> None:
 def names_of(dravya_id: str) -> list[str]:
     """All IAST/Latin names of a herb (for retrieval), main name first."""
     t = name_table().get(dravya_id, {})
-    return list(dict.fromkeys(t.values()))
+    c = candidate_names().get(dravya_id, {})     # unreviewed names still help the search find verses
+    return list(dict.fromkeys(list(t.values()) + list(c.values())))
 
 
 @lru_cache(maxsize=1)
@@ -125,6 +154,13 @@ def parse(question: str) -> Query:
         for fname, disp in names.items():
             cands = bigrams if " " in fname else ftoks
             if any(_stem_match(t, fname) for t in cands):
+                if did not in q.herbs:
+                    q.herbs.append(did)
+                q.matched_names.append(disp)
+    known = {fold(n) for n in q.matched_names}
+    for did, names in candidate_names().items():
+        for fname, disp in names.items():
+            if fname not in known and (fname in bigrams if " " in fname else fname in ftoks):
                 if did not in q.herbs:
                     q.herbs.append(did)
                 q.matched_names.append(disp)

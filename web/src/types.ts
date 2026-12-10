@@ -64,6 +64,9 @@ export interface Answer {
   timings: Record<string, number>
   from_cache: boolean
   built_with: string
+  herb_assumed?: boolean
+  evidence_only?: boolean
+  notice?: string
 }
 
 export interface DemoQuestion {
@@ -83,4 +86,5 @@ export interface Meta {
   disclaimer: string
   credits: string[]
   slow_live: boolean
+  live_answers?: boolean
 }

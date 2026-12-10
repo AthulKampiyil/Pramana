@@ -10,6 +10,7 @@
 
 # AyurParam over HTTP for live sessions. Reach it with an SSH tunnel (hpc/README.md §3).
 set -euo pipefail
+umask 077                          # logs and the token file readable by you only
 cd "${SLURM_SUBMIT_DIR:-$(dirname "$0")/..}"
 source .venv/bin/activate
 
@@ -21,7 +22,9 @@ PORT=${PRAMANA_WORKER_PORT:-8765}
 # Other cluster users can reach the node, so always require a token.
 if [ -z "${PRAMANA_REMOTE_TOKEN:-}" ]; then
   export PRAMANA_REMOTE_TOKEN=$(python -c "import secrets; print(secrets.token_urlsafe(24))")
-  echo "PRAMANA_REMOTE_TOKEN for this session (set it on your laptop too): $PRAMANA_REMOTE_TOKEN"
+  mkdir -p logs && printf '%s\n' "$PRAMANA_REMOTE_TOKEN" > "logs/worker-${SLURM_JOB_ID:-local}.token"
+  chmod 600 "logs/worker-${SLURM_JOB_ID:-local}.token"
+  echo "token written to logs/worker-${SLURM_JOB_ID:-local}.token (mode 600; never printed in this log)"
 fi
 echo "worker node: $(hostname)  port: $PORT"
 echo "tunnel from your laptop:  ssh -N -L $PORT:$(hostname):$PORT <user>@<hpc-login-host>"

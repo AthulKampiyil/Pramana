@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import unicodedata
 import sys
 import time
 from datetime import datetime, timezone
@@ -28,7 +29,7 @@ def demo_questions() -> list[dict]:
 
 
 def key(question: str) -> str:
-    return " ".join(question.strip().lower().split())
+    return " ".join(unicodedata.normalize("NFC", question).strip().lower().split())
 
 
 def save(answers: list[Answer], meta: dict, path: Path = CACHE_FILE) -> None:
@@ -40,7 +41,11 @@ def save(answers: list[Answer], meta: dict, path: Path = CACHE_FILE) -> None:
 def load(path: Path = CACHE_FILE) -> tuple[dict, dict[str, Answer]]:
     if not path.exists():
         return {}, {}
-    data = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:   # a broken cache file must not stop the site: live / evidence answers only
+        print(f"[pramana] answer cache not loaded ({e})", flush=True)
+        return {}, {}
     answers = {}
     for k, d in data.get("answers", {}).items():
         a = Answer.from_dict(d)

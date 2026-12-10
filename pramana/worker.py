@@ -11,6 +11,7 @@ It listens on 127.0.0.1 by default: reach it through an SSH tunnel (hpc/README.m
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
 import threading
 import time
@@ -35,7 +36,8 @@ def make_server(llm: LLM, host: str, port: int, token: str = "") -> ThreadingHTT
             self.wfile.write(data)
 
         def _authorised(self) -> bool:
-            return not token or self.headers.get("Authorization", "") == f"Bearer {token}"
+            given = self.headers.get("Authorization", "").encode()
+            return not token or hmac.compare_digest(given, f"Bearer {token}".encode())
 
         def do_GET(self):  # noqa: N802
             if self.path != "/health":
@@ -51,16 +53,29 @@ def make_server(llm: LLM, host: str, port: int, token: str = "") -> ThreadingHTT
                 return self._send(401, {"error": "unauthorised"})
             try:
                 n = int(self.headers.get("Content-Length", 0))
+                if not 0 < n <= 4 * MAX_PROMPT_CHARS + 4096:
+                    raise ValueError("body missing or too large")
                 req = json.loads(self.rfile.read(n).decode())
+                if not isinstance(req, dict):
+                    raise ValueError("body must be a JSON object")
                 prompt = str(req["prompt"])[:MAX_PROMPT_CHARS]
-                max_new = min(int(req.get("max_new_tokens") or 400), 1024)
-            except (ValueError, KeyError) as e:
+                max_new = max(1, min(int(req.get("max_new_tokens") or 400), 1024))
+                system = req.get("system")
+                system = str(system) if system is not None else None
+            except (ValueError, KeyError, TypeError, UnicodeDecodeError) as e:
                 return self._send(400, {"error": f"bad request: {e}"})
             if self.path == "/count":   # tokenizer only: does not wait for a running generation
-                return self._send(200, {"tokens": llm.count_tokens(prompt, system=req.get("system"))})
+                try:
+                    return self._send(200, {"tokens": llm.count_tokens(prompt, system=system)})
+                except Exception as e:  # noqa: BLE001
+                    return self._send(500, {"error": f"count failed: {type(e).__name__}"})
             t0 = time.time()
-            with lock:
-                text = llm.generate(prompt, max_new_tokens=max_new, system=req.get("system"))
+            try:
+                with lock:
+                    text = llm.generate(prompt, max_new_tokens=max_new, system=system)
+            except Exception as e:  # noqa: BLE001 - e.g. CUDA out of memory: tell the caller, keep serving
+                print(f"[worker] generate failed: {e!r}", flush=True)
+                return self._send(500, {"error": f"generation failed: {type(e).__name__}"})
             self._send(200, {"text": text, "seconds": round(time.time() - t0, 2)})
 
         def log_message(self, fmt, *args):  # quieter logs

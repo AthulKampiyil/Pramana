@@ -26,7 +26,9 @@ NOT_FOUND_TEXT = "This is not found in the texts available to Pramāṇa."
 
 
 def answer(question: str, llm: LLM | None = None, include_plain: bool = False, verify_mode: str | None = None,
-           top_k: int | None = None) -> Answer:
+           top_k: int | None = None, evidence_only: bool = False, notice: str = "") -> Answer:
+    """Answer a question. evidence_only: retrieve the passages and apply the safety checks, but generate nothing
+    (used when no real model is available, so the mock's stitched text is never shown as an answer)."""
     s = get_settings()
     llm = llm or get_llm()
     mode = verify_mode or s.verify
@@ -40,8 +42,8 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
     from .textutil import has_devanagari
     lang = "hi" if has_devanagari(question) else "en"
     a.disclaimer = safety.disclaimer(lang)
-    use_llm_safety = llm if mode == "llm" else None
-    emergency, warnings = safety.check_input(question, use_llm_safety, language=lang)
+    # the model's own safety reading runs whenever a real model is loaded (safety._classify skips the mock)
+    emergency, warnings = safety.check_input(question, llm, language=lang)
     t["safety_in"] = time.time() - t0
     if emergency:
         a.emergency, a.warnings = True, warnings
@@ -49,7 +51,16 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
         return a
 
     q = synonyms.parse(question)
-    a.language, a.herb = q.language, q.herb
+    a.language, a.herb, a.herb_assumed = q.language, q.herb, q.herb_assumed
+    from .textutil import content_words
+    if not content_words(question) or (q.herb_assumed and not (q.concepts or q.conditions or q.terms)):
+        # nothing to search for (empty, punctuation, emoji) or a question about something else: say so plainly
+        # instead of answering about Guḍūcī anyway (review, 10 Dec 2026)
+        a.raw_answer, a.not_found = NOT_FOUND_TEXT, True
+        a.verified, a.unverified = verify.check(NOT_FOUND_TEXT, [], mode="overlap")
+        a.warnings = warnings
+        a.timings = {"total": round(time.time() - t0, 3)}
+        return a
     translate_hi = q.language == "hi" and s.hindi != "direct"
     if q.language == "hi":
         a.hindi_mode = "translate" if translate_hi else "direct"
@@ -74,6 +85,16 @@ def answer(question: str, llm: LLM | None = None, include_plain: bool = False, v
 
     pops = [w.group for w in warnings if w.group]
     a.warnings = warnings + safety.gaps(q.concepts, a.evidence, lang) + safety.cautions(q.herb, pops)
+
+    if evidence_only:
+        a.evidence_only, a.notice, a.backend = True, notice, "none"
+        a.not_found = not a.evidence
+        if a.not_found:
+            a.raw_answer = NOT_FOUND_TEXT
+            a.verified, a.unverified = verify.check(NOT_FOUND_TEXT, [], mode="overlap")
+        t["total"] = time.time() - t0
+        a.timings = {k: round(v, 3) for k, v in t.items()}
+        return a
 
     t2 = time.time()
     a.raw_answer = llm.generate(prompt, system=SYSTEM) if a.evidence else NOT_FOUND_TEXT
