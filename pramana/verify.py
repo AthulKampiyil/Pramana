@@ -15,7 +15,7 @@ import re
 
 from .prompts import fit_support_prompt
 from .schema import Evidence, Sentence
-from .textutil import CITE_ITEM, fold, folded_content, split_sentences
+from .textutil import CITE_ITEM, content_words, fold, folded_content, split_sentences, words
 
 CITE = re.compile(rf"[\[(]\s*({CITE_ITEM}(?:\s*[,;]\s*{CITE_ITEM})*)\s*[\])]")
 RANGE = re.compile(r"E(\d+)\s*[-–]\s*E?(\d+)")
@@ -32,6 +32,14 @@ QUALIFIERS = re.compile(r"\b(not|no|never|cannot|can't|don't|doesn't|isn't|aren'
                         r"ineffective|avoid|avoided|contraindicated|harmful|unsafe)\b|नहीं|केवल|सिर्फ़?", re.I)
 # The model sometimes copies the evidence list back ("Caraka Saṃhitā Ci 1.3.30–31 | English: …"): not an answer.
 ECHO = re.compile(r"\|\s*(English|Sanskrit)\s*:|^\s*Facts\s*:", re.I)
+
+
+def _only_not_found(text: str) -> bool:
+    """A "not found" sentence is accepted as it stands only if it says nothing else (review, 10 Dec 2026)."""
+    rest = text.lower()
+    for p in NOT_FOUND + ("this is", "the answer", "pramāṇa", "pramana"):
+        rest = rest.replace(p, " ")
+    return len(content_words(rest)) <= 2 and not _numbers(rest) and not CLAIM_WORDS.search(rest)
 
 
 def citations(sentence: str) -> list[str]:
@@ -60,18 +68,63 @@ def overlap(sentence: str, evs: list[Evidence]) -> float:
     return overlap_hits(sentence, evs)[0]
 
 
+TBD = re.compile(r"\(?\s*verse\s+no\.?\s*TBD\s*\)?", re.I)
+
+
+def claim_text(sentence: str, evs: list[Evidence]) -> str:
+    """The sentence without its citations and without the names / refs of the sources it mentions: "Caraka Saṃhitā
+    Ci 1.3.30 says …" must not count the book's own name as support for the claim (review, 10 Dec 2026)."""
+    t = TBD.sub(" ", strip_citations(sentence))
+    for e in evs:
+        for part in sorted({TBD.sub(" ", e.source_name).strip(), e.ref.strip()}, key=len, reverse=True):
+            if len(part) > 1:
+                t = re.sub(re.escape(part), " ", t, flags=re.I)
+    return " ".join(t.split())
+
+
 def overlap_hits(sentence: str, evs: list[Evidence]) -> tuple[float, int]:
-    """(share of the sentence's content words found in the evidence, number found)."""
-    s = {w for w in folded_content(strip_citations(sentence)) if w not in IGNORE}
+    """(share of the claim's content words found in the evidence text, number found). Source names and refs are
+    removed from the sentence, not added to the evidence."""
+    s = {w for w in folded_content(claim_text(sentence, evs)) if w not in IGNORE}
     if not s:
         return 0.0, 0
     ev = set()
     for e in evs:
-        ev |= folded_content(e.all_text()) | {fold(e.source_name), fold(e.ref)}
-        ev |= folded_content(e.source_name + " " + e.ref)
+        ev |= folded_content(e.all_text())
     evp = _prefixes(ev)
     hit = sum(1 for w in s if w in ev or w[:5] in evp)
     return hit / len(s), hit
+
+
+# Words that make a claim of their own (safety, efficacy, comparison, who may take it, how often): each must be in
+# the cited evidence, or the sentence says more than its source.
+CLAIM_WORDS = re.compile(r"\b(safe\w*|unsafe|cure[sd]?|curing|heal\w*|treat(s|ed|ment)?|prevent\w*|best|better|"
+                         r"superior|strongest|most|guarantee\w*|prove[dn]|effective|pregnan\w*|children|child|"
+                         r"kids?|infants?|elderly|daily|times|weeks?|months?|years?|adults?)\b", re.I)
+NUMBER_WORDS = {"one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7",
+                "eight": "8", "nine": "9", "ten": "10", "twice": "2", "thrice": "3", "half": "½", "double": "2"}
+_DEV_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+
+
+def _numbers(text: str) -> set[str]:
+    t = text.translate(_DEV_DIGITS).lower()
+    out = set(re.findall(r"\d+(?:\.\d+)?", t))
+    out |= {v for k, v in NUMBER_WORDS.items() if re.search(rf"\b{k}\b", t)}
+    return out
+
+
+def added_claims(sentence: str, evs: list[Evidence]) -> list[str]:
+    """Numbers and claim words in the sentence (outside source names / refs) that the evidence does not contain."""
+    claim = claim_text(sentence, evs)
+    ev = " ".join(e.all_text() for e in evs)
+    extra = sorted(n for n in _numbers(claim) - _numbers(ev))
+    evf = folded_content(ev)
+    evp = _prefixes(evf)
+    for m in CLAIM_WORDS.finditer(claim):
+        w = fold(m.group(0))
+        if w not in evf and w[:5] not in evp and m.group(0).lower() not in extra:
+            extra.append(m.group(0).lower())
+    return extra
 
 
 def match_source(sentence: str, evidence: list[Evidence]) -> tuple[Evidence | None, float]:
@@ -85,10 +138,21 @@ def match_source(sentence: str, evidence: list[Evidence]) -> tuple[Evidence | No
 
 
 def added_qualifiers(sentence: str, evs: list[Evidence]) -> list[str]:
-    """Negation / restriction words in the sentence that none of the evidence contains."""
-    ev = " ".join(e.all_text() for e in evs).lower()
-    found = {m.group(0).strip().lower() for m in QUALIFIERS.finditer(sentence)}
-    return sorted(w for w in found if not re.search(rf"(?<!\w){re.escape(w)}(?!\w)", ev))
+    """Negation / restriction words in the sentence that the evidence does not use about the same thing: the word
+    must occur in the evidence within a few words of one of the 3 content words that follow it in the sentence
+    ("not medhya" is not licensed by "…medhya; it should not be taken with fish")."""
+    claim = claim_text(sentence, evs)
+    ev_words = [fold(w) for w in words(" ".join(e.all_text() for e in evs))]
+    out = set()
+    for m in QUALIFIERS.finditer(claim):
+        q = m.group(0).strip().lower()
+        after = [fold(w) for w in content_words(claim[m.end():])][:3]
+        qf = fold(q)
+        spots = [i for i, w in enumerate(ev_words) if w == qf]
+        near = any(any(w[:5] == a[:5] for w in ev_words[max(0, i - 2):i + 7]) for i in spots for a in after)
+        if not spots or (after and not near):
+            out.add(q)
+    return sorted(out)
 
 
 def llm_budget(llm, max_new: int) -> int:
@@ -119,7 +183,7 @@ def check(answer_text: str, evidence: list[Evidence], mode: str = "overlap", llm
         seen.add(text.lower())
         sent = Sentence(text=text, citations=cites, dose_label=bool(DOSE_WORDS.search(text)))
         low = text.lower()
-        if not cites and any(p in low for p in NOT_FOUND):
+        if not cites and any(p in low for p in NOT_FOUND) and _only_not_found(text):
             sent.verified, sent.reason = True, "states that the texts do not cover this"
         elif ECHO.search(text):
             sent.reason = "copies the evidence list instead of answering"
@@ -130,7 +194,7 @@ def check(answer_text: str, evidence: list[Evidence], mode: str = "overlap", llm
             else:
                 sent.citations, sent.cited_by = [src.eid], "verifier"
                 sent.reason = f"no citation from the model; source matched by the verifier (word overlap {score:.0%})"
-                extra = added_qualifiers(text, [src])
+                extra = added_qualifiers(text, [src]) + added_claims(text, [src])
                 if extra:
                     sent.reason += f"; adds '{', '.join(extra)}', which the source does not say"
                 sent.verified = not extra and _llm_agrees(text, [src], mode, llm, sent)
@@ -141,7 +205,7 @@ def check(answer_text: str, evidence: list[Evidence], mode: str = "overlap", llm
             score = overlap(text, cited)
             sent.cited_by = "model"
             sent.reason = f"word overlap {score:.0%}"
-            extra = added_qualifiers(text, cited)
+            extra = added_qualifiers(text, cited) + added_claims(text, cited)
             if extra:
                 sent.reason += f"; adds '{', '.join(extra)}', which the source does not say"
             sent.verified = score >= SUPPORT_MIN and not extra and _llm_agrees(text, cited, mode, llm, sent)

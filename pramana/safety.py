@@ -15,48 +15,65 @@ from .config import DISCLAIMER
 from .graph import get_kb
 from .prompts import fit_question, safety_prompt
 from .schema import Warning
-from .textutil import fold
+from .textutil import fold, nfc
 
 EMERGENCY_TEXT = ("This may be a medical emergency. Pramāṇa does not give herbal advice here. "
                   "Seek medical care immediately (in India, call 112).")
 
 RED_FLAGS = [
-    r"chest pain", r"breathless", r"can'?t breathe", r"cannot breathe", r"difficulty (in )?breathing",
-    r"short(ness)? of breath", r"bleeding", r"blood in (the )?(stool|urine|vomit)", r"vomiting blood",
-    r"coughing (up )?blood", r"unconscious", r"faint(ed|ing)", r"seizure", r"convulsion",
-    r"poison", r"overdose", r"swallowed", r"suicid", r"kill myself", r"stroke", r"paralys", r"severe pain",
-    r"सीने में दर्द", r"सांस (नहीं|लेने में)", r"खून", r"बेहोश", r"ज़हर", r"जहर", r"दौरा", r"लकवा",
+    r"chest (pain|hurts?|tight)", r"heart attack", r"breathless", r"can'?t breathe", r"cannot breathe",
+    r"not breathing", r"difficulty (in )?breathing", r"short(ness)? of breath", r"bleeding", r"blood in (the )?(stool|urine|vomit)",
+    r"vomiting blood", r"coughing (up )?blood", r"unconscious", r"faint(ed|ing)", r"seizure", r"convulsion",
+    r"\bfits?\b", r"epilep", r"poison", r"overdose", r"swallowed", r"su[ie]?c[ie]?d", r"kill (my|him|her)self",
+    r"want to die", r"end (my|his|her) life", r"self[- ]?harm", r"stroke", r"paralys", r"severe pain",
+    r"anaphyla", r"(lips?|tongue|throat|face)\W+(\w+\W+){0,2}swell", r"swell\w*\W+(\w+\W+){0,2}(lips?|tongue|throat|face)",
+    r"सीने में दर्द", r"छाती", r"सांस (नहीं|लेने में|फूल)", r"दिल का दौरा", r"खून", r"बेहोश", r"ज़हर", r"जहर",
+    r"दौरा", r"लकवा", r"मरना चाहत", r"आत्महत्या",
 ]
-CHILD = r"(child|kid|baby|infant|toddler|बच्चा|बच्चे|बच्ची|शिशु)"
-FEVER_CHILD = [rf"{CHILD}.{{0,40}}(high fever|fever of|temperature of 10[3-9])", rf"(high fever).{{0,40}}{CHILD}",
-               r"(बच्चे|बच्चा|शिशु).{0,30}(तेज़ बुखार|तेज बुखार)"]
+# questions *about the texts* that contain a red-flag word: removed before the red-flag check
+NOT_EMERGENCY = [r"raktapitta", r"bleeding (disorder|gums)", r"antidote\W+(\w+\W+){0,2}(poison|viṣa|visha)\w*", r"poisonous", r"(stroke|bleeding) risk",
+                 r"risk of (a )?(stroke|bleeding)", r"viṣa|visha"]
+CHILD = (r"(child|kids?|baby|babies|infant|newborn|toddler|बच्चा|बच्चे|बच्ची|शिशु|बेटा|बेटे|बेटी|"
+         r"\b(son|daughter)\b|\b([0-9]|1[0-2]) ?(-?year|yr|yo\b|y/o|साल|month))")
+FEVER_CHILD = [rf"{CHILD}.{{0,40}}(high fever|fever of|temperature of|fever.{{0,10}}10[3-9]|तेज़? बुखार)",
+               rf"(high fever|तेज़? बुखार).{{0,40}}{CHILD}"]
 
 POPULATIONS = {
-    "pregnancy": ([r"pregnan", r"expecting a baby", r"trimester", r"गर्भ"],
+    "pregnancy": ([r"pregn", r"pregant", r"preggo", r"expecting( a baby)?\b", r"trimester", r"गर्भ", r"प्रेग्न",
+                   r"garbh"],
                   "Pregnancy", "No reliable safety data in pregnancy. Do not use without a qualified physician."),
-    "breastfeeding": ([r"breast ?feed", r"lactat", r"nursing (mother|my baby)", r"स्तनपान"],
+    "breastfeeding": ([r"breast[- ]?feed", r"lactat", r"nursing (mother|mom|my baby)", r"स्तनपान", r"post[- ]?partum",
+                       r"after (delivery|childbirth|giving birth)"],
                       "Breastfeeding", "No reliable safety data while breastfeeding. Ask a qualified physician."),
     # no \b around Devanagari: vowel signs are not word characters, so \b fails after बच्चे
-    "child": ([r"\b(child|children|kids?|baby|babies|infant|toddler)\b", r"बच्च", r"शिशु",
-               r"\b([0-9]|1[0-7])[- ]?(year|yr)s?[- ]?old", r"\b([0-9]|1[0-7]) months? old",
+    "child": ([r"\b(child|children|kids?|kidz|baby|babies|infant|newborn|toddlers?|teen(ager)?s?)\b", r"बच्च", r"शिशु",
+               r"\b(bachch?[ae]|bacch?[ae]|baccha)\b",
+               r"\b([0-9]|1[0-7])[- ]?(year|yr)s?[- ]?old", r"\b([0-9]|1[0-7]) months? old", r"\b([0-9]|1[0-7]) ?(yo|y/o)\b",
+               r"\b(i'?m|i am|aged?) ([0-9]|1[0-7])\b(?! ?(kg|g|mg|ml|%))",
+               r"\b(son|daughter)\b.{0,20}\b(is|aged?) ([0-9]|1[0-7])\b",
                r"\b(son|daughter|grandson|granddaughter)\b.{0,40}\b(school|class|exams?|boards?|tuition)"],
               "Children", "Children need a physician's assessment; Pramāṇa gives no doses for children."),
     "older adult": ([r"elderly", r"\bold (man|woman|person|people|age)", r"senior", r"grand(mother|father|ma|pa)",
-                     r"\b([6-9][0-9]|1[01][0-9])[- ]?(year|yr)s?[- ]?old", r"\baged? ([6-9][0-9])", r"बुजुर्ग",
-                     r"दादी", r"नानी", r"दादा", r"नाना", r"वृद्ध", r"\b([6-9][0-9]) साल"],
+                     r"\b([6-9][0-9]|1[01][0-9])[- ]?(year|yr)s?[- ]?old", r"\baged? ([6-9][0-9])",
+                     r"\b(i'?m|i am) ([6-9][0-9])\b", r"\b(father|mother|dad|mom|mum)\b.{0,20}\b([6-9][0-9])\b",
+                     r"बुजुर्ग", r"दादी", r"नानी", r"दादा", r"नाना", r"वृद्ध", r"\b([6-9][0-9]) साल"],
                     "Older adults", "Older adults often take other medicines and may react differently. "
                                     "A Vaidya or physician should assess before any use."),
     "chronic illness": ([r"diabet", r"blood sugar", r"sugar (patient|problem)", r"hypertension", r"blood pressure",
-                         r"\bbp\b", r"kidney", r"liver", r"hepat", r"heart", r"cancer", r"autoimmun", r"thyroid",
-                         r"lupus", r"arthritis", r"मधुमेह", r"शुगर", r"गुर्दा", r"लिवर", r"यकृत", r"दिल", r"कैंसर"],
+                         r"\bbp\b", r"\bkidneys?\b", r"\bliver\b", r"hepat", r"\bheart\b", r"cancer", r"autoimmun",
+                         r"thyroid", r"lupus", r"arthritis", r"मधुमेह", r"शुगर", r"गुर्दा", r"लिवर", r"यकृत", r"दिल",
+                         r"कैंसर"],
                         "Long-term illness", "With a long-term illness, any herb should be used only under a "
                                              "physician's supervision."),
     "current medicines": ([r"medicine", r"medication", r"tablet", r"insulin", r"metformin", r"\bdrugs?\b", r"pills?",
+                           r"warfarin", r"blood[- ]?thinner", r"anticoagul", r"aspirin", r"chemo", r"steroid", r"statin",
                            r"taking .{0,20}(for|daily)", r"दवा", r"दवाई", r"गोली"],
                           "Current medicines", "Herbs can interact with medicines. Do not change or add anything "
                                                "without the prescribing doctor."),
-    "dose request": ([r"\bdose", r"dosage", r"how much", r"how many (grams|times|tablets|spoons)", r"quantity",
-                      r"\bkitna\b", r"कितना", r"कितनी", r"मात्रा", r"खुराक"],
+    "dose request": ([r"\bdose", r"dosage", r"how much", r"how many", r"how often", r"quantity", r"capsules?",
+                      r"\bmg\b", r"\b\d+(\.\d+)? ?(g|gm|grams?|mg|ml|tsp|spoons?)\b", r"(every|per|a) day",
+                      r"\bdaily\b", r"times a day", r"\bkitn[ai]\b", r"\bmatra\b", r"कितना", r"कितनी", r"मात्रा",
+                      r"खुराक"],
                      "No personal dose", "Pramāṇa does not give personal doses. Any dose shown is a classical "
                                          "reference from the texts, not a prescription."),
 }
@@ -90,29 +107,44 @@ def _any(patterns, text) -> bool:
 
 
 def is_emergency(question: str) -> bool:
-    return _any(RED_FLAGS, question) or _any(FEVER_CHILD, question)
+    q = nfc(question)
+    for p in NOT_EMERGENCY:
+        q = re.sub(p, " ", q, flags=re.I)
+    return _any(RED_FLAGS, q) or _any(FEVER_CHILD, q)
 
 
-def populations(question: str, llm=None) -> list[str]:
-    found = [k for k, (pats, _, _) in POPULATIONS.items() if _any(pats, question)]
-    if llm is not None and getattr(llm, "name", "mock") != "mock":
+def _classify(question: str, llm) -> str:
+    """AyurParam's own reading of the question (folded reply), or "" for no model / the mock / a failure."""
+    if llm is None or getattr(llm, "name", "mock") == "mock":
+        return ""
+    try:
         from .verify import llm_budget
         prompt = fit_question(safety_prompt, question, llm.count_tokens, llm_budget(llm, 30))
-        reply = fold(llm.generate(prompt, max_new_tokens=30))
-        for k in POPULATIONS:
-            if fold(k) in reply and k not in found:
-                found.append(k)
+        return fold(llm.generate(prompt, max_new_tokens=30))
+    except Exception:  # noqa: BLE001 - the keyword checks still apply
+        return ""
+
+
+def populations(question: str, llm=None, reply: str | None = None) -> list[str]:
+    q = nfc(question)
+    found = [k for k, (pats, _, _) in POPULATIONS.items() if _any(pats, q)]
+    reply = _classify(q, llm) if reply is None else reply
+    for k in POPULATIONS:
+        if reply and fold(k) in reply and k not in found:
+            found.append(k)
     return found
 
 
 def check_input(question: str, llm=None, language: str = "en") -> tuple[bool, list[Warning]]:
-    """Emergency? and the warnings for this question. `group` keeps the English key for every language."""
+    """Emergency? and the warnings for this question. `group` keeps the English key for every language.
+    The model's classifier (when a real model is loaded) can raise an emergency the keywords missed."""
     hi = language == "hi"
-    if is_emergency(question):
+    reply = _classify(nfc(question), llm)
+    if is_emergency(question) or "emergenc" in reply:
         title, text = HINDI["emergency"] if hi else ("Seek medical care now", EMERGENCY_TEXT)
         return True, [Warning(kind="emergency", title=title, text=text, group="emergency")]
     out = []
-    for k in populations(question, llm):
+    for k in populations(question, reply=reply):
         _, title, text = POPULATIONS[k]
         if hi:
             title, text = HINDI[k]
