@@ -171,7 +171,8 @@ def main(argv=None):
         md = ["| system | " + " | ".join(next(iter(summary.values()))) + " |",
               "|---" * (1 + len(next(iter(summary.values())))) + "|"]
         md += [f"| {s} | " + " | ".join(str(x) for x in v.values()) + " |" for s, v in summary.items()]
-        (run / "summary.md").write_text(f"Backend: {llm.info()}\n\n" + "\n".join(md) + "\n", encoding="utf-8")
+        info = {k: v for k, v in llm.info().items() if k not in ("url", "error")}   # no worker address in git
+        (run / "summary.md").write_text(f"Backend: {info}\n\n" + "\n".join(md) + "\n", encoding="utf-8")
         return md
 
     md: list[str] = []

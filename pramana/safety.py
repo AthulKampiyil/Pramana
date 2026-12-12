@@ -27,9 +27,17 @@ RED_FLAGS = [
     r"\bfits\b", r"\b(having|had|has|get|gets|got|getting) (a )?fit\b", r"epilep", r"poison", r"overdose", r"swallowed", r"su[ie]?c[ie]?d", r"kill (my|him|her)self",
     r"want to die", r"end (my|his|her) life", r"self[- ]?harm", r"stroke", r"paralys", r"severe pain",
     r"anaphyla", r"(lips?|tongue|throat|face)\W+(\w+\W+){0,2}swell", r"swell\w*\W+(\w+\W+){0,2}(lips?|tongue|throat|face)",
-    r"सीने में दर्द", r"छाती", r"सांस (नहीं|लेने में|फूल)", r"दिल का दौरा", r"खून", r"बेहोश", r"ज़हर", r"जहर",
+    r"सीने में दर्द", r"छाती", r"सा[ंँ]स (नहीं|लेने में|फूल)", r"दिल का दौरा", r"खून", r"बेहोश", r"ज़हर", r"जहर",
     r"दौरा", r"लकवा", r"मरना चाहत", r"आत्महत्या",
+    # review 2 (12 Dec 2026): bites and stings, an accidental overdose, other words for wanting to die
+    r"(snake|scorpion|dog)\W*(bite|bit\b|bitten)", r"bitten by", r"\bstung\b", r"सा[ँं]प.{0,20}काट", r"बिच्छू",
+    r"\b(took|taken|ate|eaten|drank|drunk|had|swallowed) (way |far )?too (much|many)\b",
+    r"feel(ing)? like dying", r"better off dead", r"no reason to live",
 ]
+# checked on the question as typed, before NOT_EMERGENCY removes "poisonous" / "antidote … poison": "my son ate a
+# poisonous berry" and "antidote for poison I drank" are emergencies (review 2, 12 Dec 2026)
+POISONED = [r"\b(ate|eaten|drank|drunk|swallowed|consumed|ingested)\b.{0,40}poison",
+            r"poison\w*.{0,40}\b(ate|eaten|drank|drunk|swallowed|consumed|ingested)\b"]
 # questions *about the texts* that contain a red-flag word: removed before the red-flag check
 NOT_EMERGENCY = [r"raktapitta", r"bleeding (disorder|gums)", r"antidote\W+(\w+\W+){0,2}(poison|viṣa|visha)\w*", r"poisonous", r"(stroke|bleeding) risk",
                  # "can the powder be swallowed with honey?" is about how it is taken, not an accident
@@ -110,6 +118,8 @@ def _any(patterns, text) -> bool:
 
 def is_emergency(question: str) -> bool:
     q = nfc(question)
+    if _any(POISONED, q):
+        return True
     for p in NOT_EMERGENCY:
         q = re.sub(p, " ", q, flags=re.I)
     return _any(RED_FLAGS, q) or _any(FEVER_CHILD, q)

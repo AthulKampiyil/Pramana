@@ -321,7 +321,7 @@ function Loading({ question }: { question: string }) {
   return (
     <section className="result loading" aria-busy="true">
       <header className="qhead">
-        <h2>{question}</h2>
+        <h2 lang={/[\u0900-\u097F]/.test(question) ? 'hi' : undefined}>{question}</h2>
       </header>
       <div className="loading-row">
         <span className="spinner" aria-hidden />

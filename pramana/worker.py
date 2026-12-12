@@ -63,7 +63,7 @@ def make_server(llm: LLM, host: str, port: int, token: str = "") -> ThreadingHTT
                 max_new = max(1, min(int(req.get("max_new_tokens") or 400), 1024))
                 system = req.get("system")
                 system = str(system) if system is not None else None
-            except (ValueError, KeyError, TypeError, UnicodeDecodeError) as e:
+            except (ValueError, KeyError, TypeError, UnicodeDecodeError, OverflowError) as e:   # 1e999 tokens
                 return self._send(400, {"error": f"bad request: {e}"})
             if self.path == "/count":   # tokenizer only: does not wait for a running generation
                 try:

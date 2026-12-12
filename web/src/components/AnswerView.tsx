@@ -76,7 +76,7 @@ export function AnswerView({ a, disclaimer }: { a: Answer; disclaimer: string })
           <div>
             <h3>This needs urgent medical care</h3>
             {a.warnings.map((w, i) => (
-              <p key={i}>
+              <p key={i} lang={lang}>
                 <b>{w.title}.</b> {w.text}
               </p>
             ))}
@@ -113,7 +113,7 @@ export function AnswerView({ a, disclaimer }: { a: Answer; disclaimer: string })
               </div>
             </div>
           )}
-          <Warnings a={a} />
+          <Warnings a={a} lang={lang} />
           {!a.evidence_only && <Stats a={a} />}
 
           <div className="tabs" role="tablist" aria-label="Answer views" onKeyDown={onTabKey}>
@@ -188,7 +188,8 @@ function TabButton(props: { id: Tab; tab: Tab; setTab: (t: Tab) => void; childre
   )
 }
 
-function Warnings({ a }: { a: Answer }) {
+/** `lang`: safety warnings (emergency, population, dose, gap) come in Hindi for Hindi questions; cautions do not. */
+function Warnings({ a, lang }: { a: Answer; lang?: string }) {
   const pop = a.warnings.filter((w) => w.kind === 'population' || w.kind === 'dose')
   const gaps = a.warnings.filter((w) => w.kind === 'gap')
   const cau = a.warnings.filter((w) => w.kind === 'caution')
@@ -204,7 +205,7 @@ function Warnings({ a }: { a: Answer }) {
             <h3>Please read before the answer</h3>
             <ul>
               {pop.map((w, i) => (
-                <li key={i}>
+                <li key={i} lang={lang}>
                   <b>{w.title}.</b> {w.text}
                 </li>
               ))}
@@ -217,7 +218,7 @@ function Warnings({ a }: { a: Answer }) {
           <span className="alert-ico" aria-hidden>
             i
           </span>
-          <div>
+          <div lang={lang}>
             <h3>{w.title}</h3>
             <p>{w.text}</p>
           </div>
@@ -313,17 +314,23 @@ function Cites({ s, ev, onCite }: { s: Sentence; ev: Record<string, Evidence>; o
   )
 }
 
+/** Hindi answers: a sentence is Hindi only once translated; while streaming, or when its translation failed, it is
+ * English (Devanagari font and a Hindi voice would be wrong for it). */
+function sentLang(a: Answer, s: Sentence): string | undefined {
+  if (a.language !== 'hi') return undefined
+  return /[\u0900-\u097F]/.test(s.text) ? 'hi' : 'en'
+}
+
 function AnswerPanel(props: { a: Answer; ev: Record<string, Evidence>; onCite: OnCite }) {
   const { a, ev, onCite } = props
-  const lang = a.language === 'hi' ? 'hi' : undefined
   return (
     <>
       {a.streaming && <Writing a={a} />}
       {a.verified.length ? (
-        <div className="answer" lang={lang}>
+        <div className="answer">
           <div className="answer-hd">✓ Verified against the sources</div>
           {a.verified.map((s, i) => (
-            <p key={i} className="sent">
+            <p key={i} className="sent" lang={sentLang(a, s)}>
               {s.text}
               <Cites s={s} ev={ev} onCite={onCite} />
               {s.dose_label && <span className="dose">Classical reference, not a prescription.</span>}
@@ -342,7 +349,7 @@ function AnswerPanel(props: { a: Answer; ev: Record<string, Evidence>; onCite: O
             </p>
           )}
           {a.verified.some((s) => s.cited_by === 'verifier') && (
-            <p className="matched-note">
+            <p className="matched-note" lang="en">
               * AyurParam gave no evidence number here; the verifier matched the sentence to the source shown.
             </p>
           )}
@@ -377,7 +384,7 @@ function AnswerPanel(props: { a: Answer; ev: Record<string, Evidence>; onCite: O
             part of the sentence is in its source: read the source before relying on it.
           </p>
           {[...partial(a), ...a.unverified.filter((s) => s.support !== 'partial')].map((s, i) => (
-            <p key={i} className={s.support === 'partial' ? 'sent part' : 'sent'}>
+            <p key={i} className={s.support === 'partial' ? 'sent part' : 'sent'} lang={sentLang(a, s)}>
               {s.support === 'partial' && (
                 <span className="tag part" lang="en">
                   ◐ Partly supported{typeof s.overlap === 'number' ? ` · ${Math.round(s.overlap * 100)}%` : ''}

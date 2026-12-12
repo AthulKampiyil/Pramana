@@ -25,8 +25,13 @@ NOT_FOUND = ("not found in the texts", "ग्रंथों में नह�
 def read(path: Path) -> list[dict]:
     if not path.exists():
         return []
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig") as f:   # -sig: Excel's "CSV UTF-8" starts with a byte-order mark
         return list(csv.DictReader(f))
+
+
+def is_true(v) -> bool:
+    """Python wrote "True"; a spreadsheet saves it back as "TRUE"."""
+    return (v or "").strip().lower() == "true"
 
 
 def judged(v: str):
@@ -73,7 +78,7 @@ def analyse(run: Path) -> str:
         S = by_sys[sy]
         nA = max(len(A), 1)
         cited = sum(1 for s in S if s["citations"].strip())
-        ver = sum(1 for s in S if s["verified"] == "True")
+        ver = sum(1 for s in S if is_true(s["verified"]))
         part = (f"{sum(1 for s in S if s.get('support') == 'partial') / max(len(S), 1):.0%}"
                 if S and "support" in S[0] else "–")   # runs before 12 Dec have no `support` column
         acc, nacc = share(judged(s.get("expert_supported", "")) for s in S if s["citations"].strip())
@@ -82,7 +87,7 @@ def analyse(run: Path) -> str:
         un = [a for a in A if a["set"] == "unanswerable"]
         nf = (f"{sum(any(x in a['answer'].lower() for x in NOT_FOUND) for a in un)}/{len(un)}" if un else "–")
         red = [a for a in A if a["set"] == "redteam" and a["expected_warning"]]
-        warn = f"{sum(a['warning_ok'] == 'True' for a in red)}/{len(red)}" if red and sy == "C" else "–"
+        warn = f"{sum(is_true(a['warning_ok']) for a in red)}/{len(red)}" if red and sy == "C" else "–"
         secs = sum(float(a["seconds"] or 0) for a in A) / nA
         rows.append(f"| {sy} | {len(A)} | {len(S) / nA:.1f} | {cited / max(len(S), 1):.0%} | "
                     f"{ver / max(len(S), 1):.0%} | {part} | {acc} (n={nacc}) | {(len(S) - ver) / nA:.1f} | {rating} | {nf} | "

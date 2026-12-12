@@ -3,13 +3,14 @@ index; remove duplicates; rank (verse-cited and reviewed first, then relevance);
 Also finds where the texts disagree (opposite guṇa / vīrya values from different sources)."""
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 
 from pipeline.build_kb import GUNA_OPPOSITES, VIRYA_OPPOSITES
 
 from . import terms as termdb
 from .graph import STATUS_RANK, get_kb, weakest
-from .index import get_embedder, get_index
+from .index import get_embedder, get_index, ref_key
 from .schema import Disagreement, Evidence
 from .synonyms import Query
 from .textutil import dev_to_iast, fold, folded_content, has_devanagari, iast_to_dev, nfc
@@ -42,13 +43,24 @@ def _fact_groups(q: Query) -> list[Evidence]:
                 continue   # no source -> never used as evidence
             groups[(r["source_id"], r["verse_ref"])].append(r)
     out = []
+    idx = None
     for (src, ref), rows in groups.items():
         dev = next((r.get("verse_dev", "") for r in rows if r.get("verse_dev")), "")
+        iast = dev_to_iast(dev) if has_devanagari(dev) else dev
+        if not dev and ref:
+            # rows without verse text (the IKS import never copies it): the words of the same reference from the
+            # local text index, which search() would otherwise drop as a duplicate of this fact (review, 12 Dec 2026)
+            # Only when that verse names the herb: another edition may number its verses differently.
+            idx = idx or get_index()
+            doc = idx.lookup(src, ref) if idx else None
+            # never e-Nighantu text (CCRAS, all rights reserved): fact passages end up in the committed demo cache
+            if doc and doc.origin != "enighantu" and any(key in fold(doc.text) for key, _ in idx.name_keys(q.herb_names)):
+                iast, dev = doc.text, iast_to_dev(doc.text)
         tr = next((r.get("translation", "") for r in rows if r.get("translation")), "")
         facts = list(dict.fromkeys(TAB_FACT[r["_tab"]](r) for r in rows))
         notes = list(dict.fromkeys(r.get("check_note", "") for r in rows if r.get("check_note")))
         ev = Evidence(eid="", kind="fact", source_id=src, source_name=names.get(src, src), ref=ref,
-                      text_dev=dev, text_iast=dev_to_iast(dev) if has_devanagari(dev) else dev, translation=tr,
+                      text_dev=dev, text_iast=iast, translation=tr,
                       facts=facts, status=weakest(r.get("status", "") for r in rows),
                       claim_ids=[r.get("claim_id") or r.get("rx_id") or r.get("ind_id") or r.get("syn_id") or r.get("id", "")
                                  for r in rows], note=" | ".join(notes))
@@ -132,11 +144,11 @@ def _rerank_embed(q: Query, evs: list[Evidence]) -> None:
 def _same(a: Evidence, b: Evidence) -> bool:
     if a.source_id != b.source_id:
         return False
-    if _dash(fold(a.ref)) == _dash(fold(b.ref)):
+    if ref_key(a.ref) == ref_key(b.ref):
         return True
     # sheet "Ci 1.3.30–31" covers index "Ci 1.3.30" and "Ci 1.3.31" (and overlaps "Ci 1.3.31-32")
     ra, rb = _span(a.ref), _span(b.ref)
-    return bool(ra and rb and ra[0] == rb[0] and ra[1] <= rb[2] and rb[1] <= ra[2])
+    return bool(ra and rb and ref_key(ra[0]) == ref_key(rb[0]) and ra[1] <= rb[2] and rb[1] <= ra[2])
 
 
 def _dash(s: str) -> str:
@@ -157,6 +169,42 @@ def _span(ref: str) -> tuple[str, int, int] | None:
         return None
 
 
+MIN_LETTERS = 20
+
+
+def _letters(s: str) -> str:
+    return re.sub(r"[^a-z]", "", fold(s))
+
+
+def _same_words(a: Evidence, b: Evidence) -> bool:
+    """The same verse under two numberings (the sheet's "Guḍūcyādi varga – Guḍūcī (verse no. TBD)" and GRETIL's
+    "vargaprakaraṇa, guḍūcyādivarga 8"): a half-verse (pāda group between daṇḍas) of one, at least MIN_LETTERS
+    letters long, appears in the other. Same source only (review, 12 Dec 2026)."""
+    if a.source_id != b.source_id or not a.text_iast or not b.text_iast:
+        return False
+    la, lb = _letters(a.text_iast), _letters(b.text_iast)
+    for x, y in ((a.text_iast, lb), (b.text_iast, la)):
+        if any(len(p) >= MIN_LETTERS and p in y for p in map(_letters, re.split(r"\|+", x))):
+            return True
+    return False
+
+
+def _reserved(q: Query, verses: list[Evidence]) -> int:
+    """Verse slots kept free of facts: one for a "why" question when the best verse is a commentary passage, one for
+    a specific term when a top verse really holds the word. Otherwise the slot went to a verse that only names the
+    herb (review, 12 Dec 2026: "Is guduchi good for Dāha?" gave a commentary passage without the word)."""
+    from .commentary import SOURCE_ID
+    stems = [fold(t)[:-1] for t in specific_terms(q)]
+    why = "why" in q.concepts
+    n = 0
+    for v in verses[:(1 if why else 0) + (1 if stems else 0)]:
+        if stems and any(st in fold(v.text_iast) for st in stems):
+            n += 1
+        elif why and v.source_id == SOURCE_ID:
+            n += 1
+    return n
+
+
 def facts_first() -> bool:
     """PRAMANA_FACTS_FIRST (default 1): knowledge-base passages before raw verses; 0 = the 10 Dec mix."""
     import os
@@ -166,7 +214,7 @@ def facts_first() -> bool:
 def search(q: Query, k: int = 8) -> list[Evidence]:
     facts = _fact_groups(q)
     verses = _verse_hits(q, k=k * 2)
-    verses = [v for v in verses if not any(_same(f, v) for f in facts)]
+    verses = [v for v in verses if not any(_same(f, v) or _same_words(f, v) for f in facts)]
     _rerank_embed(q, facts + verses)
     facts.sort(key=lambda e: (-e.score, STATUS_RANK.get(e.status, 6)))
     verses.sort(key=lambda e: -e.score)
@@ -182,8 +230,7 @@ def search(q: Query, k: int = 8) -> list[Evidence]:
         # Sanskrit verses (no English meaning) 1 of 43. Verses fill only the slots the facts leave, plus one for a
         # "why" question (the reasons are in commentaries, e.g. Cakrapāṇi on juice vs powder, not in facts) and one
         # when the question names a specific term (a disease, a Sanskrit word) that the facts may not cover.
-        n_verse = min(len(verses), max(k - len(facts), (1 if "why" in q.concepts else 0)
-                                       + (1 if specific_terms(q) else 0)))
+        n_verse = min(len(verses), max(k - len(facts), _reserved(q, verses)))
     else:
         n_verse = min(len(verses), max(2, k // 3) + (1 if "why" in q.concepts else 0)
                       + (1 if specific_terms(q) else 0))   # room for verses
@@ -218,6 +265,9 @@ def disagreements(q: Query) -> list[Disagreement]:
     for r in get_kb().rows("properties", q.herb):
         if r.get("source_id") and r.get("property_type") in ("guna", "virya"):
             part = nfc(r.get("plant_part", "")) or "whole"
+            # a value stated for a preparation ("guru as svarasa") is not the plant's value (review, 12 Dec 2026)
+            if r.get("context_kalpana"):
+                part += f"; as {nfc(r['context_kalpana'])}"
             by[(r["property_type"], part, nfc(r["value"]).strip())].add(r["source_id"])
     out = []
     for t, a, b in sorted(pairs):
@@ -225,6 +275,6 @@ def disagreements(q: Query) -> list[Disagreement]:
         for part in sorted(parts):
             sa, sb = by.get((t, part, a), set()), by.get((t, part, b), set())
             if sa and sb:
-                note = "" if part == "whole" else f"plant part: {part}"
+                note = "" if part == "whole" else f"plant part: {part}".replace("plant part: whole; ", "")
                 out.append(Disagreement(property_type=t, values={a: sorted(sa), b: sorted(sb)}, note=note))
     return out

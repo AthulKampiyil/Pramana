@@ -21,13 +21,30 @@ NOT_FOUND_HI = "यह प्रमाण में उपलब्ध ग्र
 
 DEV_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
-HI_QUALIFIERS = re.compile(r"नहीं|केवल|सिर्फ़?|बिना|वर्जित|हानिकारक")
+_NL, _NR = r"(?<![ऀ-ॿ])", r"(?![ऀ-ॿ])"   # whole Devanagari word (\b fails after a vowel sign)
+# "मत लें" / "न लें" (do not take) and "बचें" (avoid) are negations too (review 2, 12 Dec 2026)
+HI_QUALIFIERS = re.compile(rf"नहीं|केवल|सिर्फ़?|बिना|वर्जित|हानिकारक|बच[ेंना]|{_NL}(?:मत|न|ना){_NR}")
+# Hindi number words and dose units: "दो चम्मच" (two spoons) added to "taken with honey" is a dose the English
+# never gave (review 2, 12 Dec 2026). एक is left out: it is also the article "a".
+HI_NUMBERS = {"दो": "2", "तीन": "3", "चार": "4", "पाँच": "5", "पांच": "5", "छह": "6", "छः": "6", "सात": "7",
+              "आठ": "8", "नौ": "9", "दस": "10", "बीस": "20", "सौ": "100", "आधा": "½", "आधी": "½", "आधे": "½",
+              "दुगना": "2", "दोगुना": "2"}
+HI_NUMBER = re.compile(rf"{_NL}({'|'.join(HI_NUMBERS)}){_NR}")
+HI_UNITS = re.compile(rf"{_NL}(चम्मच|ग्राम|मिलीग्राम|मि\.?ग्रा|मिली|मिलीलीटर|कप|गिलास|कैप्सूल|गोली|गोलियाँ|गोलियां|"
+                      rf"बूँद|बूंद|बूँदें|बूंदें|चुटकी|तोला|पल){_NR}")
+EN_UNITS = re.compile(r"\b(teaspoons?|tablespoons?|spoon\w*|cups?|glass(es)?|capsules?|tablets?|pills?|drops?|"
+                      r"pinch\w*|grams?|mg|ml|pala|palas|karṣa|karsa|tolā|tola)\b|\d\s*(g|mg|ml)\b", re.I)
 LABEL = re.compile(r"^\s*(?:hindi|translation|अनुवाद|हिंदी|हिन्दी)\s*[:：-]\s*", re.I)
 MAX_RATIO = 3.0   # a translation more than 3x the English length is rambling, not translating
 
 
 def numbers(text: str) -> set[str]:
     return {n.replace(",", "") for n in NUMBER.findall(text.translate(DEV_DIGITS))}
+
+
+def hindi_numbers(text: str) -> set[str]:
+    """Digits and Hindi number words in a Hindi sentence."""
+    return numbers(text) | {HI_NUMBERS[m] for m in HI_NUMBER.findall(text)}
 
 
 def clean(reply: str) -> str:
@@ -42,11 +59,13 @@ def problem(english: str, hindi: str) -> str:
         return "the model gave no translation"
     if not has_devanagari(hindi):
         return "the reply was not in Hindi"
-    extra = numbers(hindi) - numbers(english)
+    extra = hindi_numbers(hindi) - numbers(english)
     if extra:
         return f"the translation adds the number(s) {', '.join(sorted(extra))}"
     if HI_QUALIFIERS.search(hindi) and not QUALIFIERS.search(english):
         return "the translation adds a negation or restriction the English does not have"
+    if HI_UNITS.search(hindi) and not EN_UNITS.search(english):
+        return "the translation adds a dose unit the English does not have"
     if len(hindi) > MAX_RATIO * max(len(english), 20):
         return "the translation is much longer than the English"
     return ""

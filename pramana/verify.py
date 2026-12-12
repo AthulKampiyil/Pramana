@@ -42,7 +42,9 @@ IGNORE = {fold(w) for w in IGNORE}
 # lists "Yaṣṭīmadhu powder", and "medhya, but only when taken as juice" matched one that just lists juice. A sentence
 # that adds a negation or restriction its evidence does not contain is a claim beyond the source: Unverified.
 QUALIFIERS = re.compile(r"\b(not|no|never|cannot|can't|don't|doesn't|isn't|aren't|won't|shouldn't|without|only|"
-                        r"ineffective|avoid|avoided|contraindicated|harmful|unsafe)\b|नहीं|केवल|सिर्फ़?", re.I)
+                        r"ineffective|avoid|avoided|contraindicated|harmful|unsafe|"
+                        # weakening words and "non-toxic" (review 2, 12 Dec 2026: "unlikely to sharpen" was verified)
+                        r"unlikely|hardly|rarely|seldom|neither|nor|non|stop)\b|नहीं|केवल|सिर्फ़?", re.I)
 # The model sometimes copies the evidence list back ("Caraka Saṃhitā Ci 1.3.30–31 | English: …"): not an answer.
 ECHO = re.compile(r"\|\s*(English|Sanskrit)\s*:|^\s*Facts\s*:", re.I)
 
@@ -52,7 +54,9 @@ def _only_not_found(text: str) -> bool:
     rest = text.lower()
     for p in NOT_FOUND + ("this is", "the answer", "pramāṇa", "pramana"):
         rest = rest.replace(p, " ")
-    return len(content_words(rest)) <= 2 and not _numbers(rest) and not CLAIM_WORDS.search(rest)
+    # "Not found in the texts; harmful." adds a warning of its own (review 2, 12 Dec 2026)
+    return (len(content_words(rest)) <= 2 and not _numbers(rest) and not CLAIM_WORDS.search(rest)
+            and not QUALIFIERS.search(_apostrophes(rest)))
 
 
 def citations(sentence: str) -> list[str]:
@@ -62,7 +66,7 @@ def citations(sentence: str) -> list[str]:
         for x in re.split(r"[,;]", m.group(1)):
             x = x.strip()
             r = RANGE.fullmatch(x)
-            if r and 0 < int(r.group(2)) - int(r.group(1)) < 20:
+            if r and 0 <= int(r.group(2)) - int(r.group(1)) < 20:
                 out += [f"E{i}" for i in range(int(r.group(1)), int(r.group(2)) + 1)]
             else:
                 out.append(x)
@@ -160,15 +164,23 @@ def overlap_hits(sentence: str, evs: list[Evidence]) -> tuple[float, int]:
 # the cited evidence, or the sentence says more than its source.
 CLAIM_WORDS = re.compile(r"\b(safe\w*|unsafe|cure[sd]?|curing|heal\w*|treat(s|ed|ment)?|prevent\w*|best|better|"
                          r"superior|strongest|most|guarantee\w*|prove[dn]|effective|pregnan\w*|children|child|"
-                         r"kids?|infants?|elderly|daily|times|weeks?|months?|years?|adults?)\b", re.I)
+                         r"kids?|infants?|elderly|daily|times|weeks?|months?|years?|adults?|"
+                         # review 2 (12 Dec 2026): a dose unit or a time of day is a dose even without a number
+                         # ("take a teaspoon of the juice"), and a safety claim needs its source
+                         r"teaspoons?|tablespoons?|spoon\w*|cups?|glass(?:es)?|capsules?|tablets?|pills?|drops?|"
+                         r"pinch\w*|grams?|kg|mg|ml|morning|evening|night|bedtime|empty|"
+                         r"toxic\w*|poison\w*|dangerous|risk\w*|side(?=[- ]effects?))\b", re.I)
 NUMBER_WORDS = {"one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7",
-                "eight": "8", "nine": "9", "ten": "10", "twice": "2", "thrice": "3", "half": "½", "double": "2"}
+                "eight": "8", "nine": "9", "ten": "10", "twice": "2", "thrice": "3", "half": "½", "double": "2",
+                "eleven": "11", "twelve": "12", "fifteen": "15", "twenty": "20", "thirty": "30", "forty": "40",
+                "fifty": "50", "hundred": "100", "thousand": "1000", "quarter": "¼", "dozen": "12", "triple": "3"}
+FRACTIONS = re.compile(r"[½⅓⅔¼¾⅕⅙⅛]")
 _DEV_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 
 def _numbers(text: str) -> set[str]:
     t = text.translate(_DEV_DIGITS).lower()
-    out = set(re.findall(r"\d+(?:\.\d+)?", t))
+    out = set(re.findall(r"\d+(?:\.\d+)?", t)) | set(FRACTIONS.findall(t))
     # "one of the medhya rasāyanas", "one such": "one" here picks an item, it is not a quantity
     t = re.sub(r"\bone (of|such|another)\b", " ", t)
     out |= {v for k, v in NUMBER_WORDS.items() if re.search(rf"\b{k}\b", t)}
@@ -201,18 +213,22 @@ def match_source(sentence: str, evidence: list[Evidence]) -> tuple[Evidence | No
 
 def added_qualifiers(sentence: str, evs: list[Evidence]) -> list[str]:
     """Negation / restriction words in the sentence that the evidence does not use about the same thing: the word
-    must occur in the evidence within a few words of one of the 3 content words that follow it in the sentence
+    must occur in the evidence a few words before the content word that follows it in the sentence, in one clause
     ("not medhya" is not licensed by "…medhya; it should not be taken with fish")."""
     claim = claim_text(sentence, evs)
     # "can't" is one word on both sides (words() would split it into "can" + "t", so it could never be found)
-    ev_words = [fold(w) for w in words(_apostrophes(" ".join(e.all_text() for e in evs)).replace("'", ""))]
+    # review 2 (12 Dec 2026): the qualifier must negate the same word in the evidence: the first content word after
+    # it in the sentence must follow it in the same clause of the evidence. Before, "bitter, not sweet" licensed
+    # "not bitter" (a word just before the "not"), and "light; do not store it" licensed "not light".
+    ev_text = _apostrophes(" ".join(e.all_text() for e in evs)).replace("'", "")
+    clauses = [[fold(w) for w in words(c)] for c in re.split(r"[,;:.!?।॥|()\[\]]", ev_text)]
     out = set()
     for m in QUALIFIERS.finditer(claim):
         q = m.group(0).strip().lower()
-        after = [fold(w) for w in content_words(claim[m.end():])][:3]
+        after = [fold(w) for w in content_words(claim[m.end():])][:1]
         qf = fold(q.replace("'", ""))
-        spots = [i for i, w in enumerate(ev_words) if w == qf]
-        near = any(any(w[:5] == a[:5] for w in ev_words[max(0, i - 2):i + 7]) for i in spots for a in after)
+        spots = [(c, i) for c in clauses for i, w in enumerate(c) if w == qf]
+        near = any(w[:5] == a[:5] for c, i in spots for w in c[i + 1:i + 7] for a in after)
         if not spots or (after and not near):
             out.add(q)
     return sorted(out)

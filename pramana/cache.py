@@ -37,6 +37,11 @@ def key(question: str) -> str:
 
 
 def save(answers: list[Answer], meta: dict, path: Path = CACHE_FILE) -> None:
+    # The cache is committed to a public repository: e-Nighantu text (CCRAS, all rights reserved) must never be in it.
+    bad = [f"{a.question[:40]} {e.eid}" for a in answers for e in a.evidence if "enighantu" in (e.note or "").lower()]
+    if bad:
+        raise ValueError("e-Nighantu verse text in the demo answers (not allowed in git): " + "; ".join(bad)
+                         + ". Move data/sources/enighantu away and rebuild the index, then build the cache again.")
     path.parent.mkdir(parents=True, exist_ok=True)
     data = {"meta": meta, "answers": {key(a.question): a.to_dict() for a in answers}}
     path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")

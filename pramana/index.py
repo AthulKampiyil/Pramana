@@ -17,6 +17,7 @@ import pickle
 import re
 import sys
 import threading
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
@@ -148,7 +149,16 @@ class VerseIndex:
                 s += self.idf.get(w, 0) * f * (self.k1 + 1) / (f + self.k1 * (1 - self.b + self.b * L / self.avg))
         return s
 
-    AMBIGUOUS_DF = 150          # a name stem found in more verses than this is mostly another word
+    def lookup(self, source: str, ref: str) -> Doc | None:
+        """The indexed verse with exactly this source and reference (dashes and diacritics folded), or None."""
+        if not hasattr(self, "_by_ref"):
+            by: dict[tuple[str, str], Doc] = {}
+            for d in self.docs:
+                by.setdefault((d.source, ref_key(d.ref)), d)
+            self._by_ref = by
+        return self._by_ref.get((source, ref_key(ref)))
+
+    AMBIGUOUS_DF = 150         # a name stem found in more verses than this is mostly another word
     STRONG_NAMES = {"guduc", "amrt"}   # Paryāya Finder seeds (find_synonyms.SEEDS): kept even when common
 
     def name_keys(self, names: list[str], vocab: tuple[str, ...] = ()) -> list[tuple[str, float]]:
@@ -219,6 +229,14 @@ class VerseIndex:
             if len(out) >= k:
                 break
         return out
+
+
+def ref_key(ref: str) -> str:
+    """A verse reference for comparing: case, diacritics, dash kind and spacing ignored. Not fold(), which merges
+    doubled letters and so made "Sū 4.18" equal "Sū 4.188" (review, 12 Dec 2026)."""
+    s = unicodedata.normalize("NFD", nfc(ref).lower())
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return " ".join(s.replace("–", "-").replace("—", "-").split())
 
 
 def find_inside_words(idx: "VerseIndex", words: list[str], herb_names: list[str], k: int = 4) -> list[tuple]:

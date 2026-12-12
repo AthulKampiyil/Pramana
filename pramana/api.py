@@ -22,7 +22,9 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import anyio
 from fastapi import FastAPI, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -317,14 +319,20 @@ def ask_stream(req: AskRequest):
     if not live_answers():
         return StreamingResponse(single(_evidence_only(q, OFFLINE_NOTICE)), media_type="application/x-ndjson")
 
-    def events():
-        llm, notice = _model_or_notice()
+    async def events():
+        # An async generator, so that a visitor who closes the page cancels it at once (review, 12 Dec 2026): a sync
+        # generator sat in a server thread waiting for the next sentence and was only closed after the whole answer,
+        # so `left` was never set in time. Nothing blocking runs on the event loop; nothing is held across a cancel.
+        llm, notice = await run_in_threadpool(_model_or_notice)
         if llm is None:
-            yield _line("done", _evidence_only(q, notice))
+            yield _line("done", await run_in_threadpool(_evidence_only, q, notice))
             return
-        if not _generate_lock.acquire(timeout=_seconds("PRAMANA_QUEUE_SECONDS", 20)):
-            yield _line("done", _evidence_only(q, BUSY_NOTICE))
-            return
+        deadline = time.monotonic() + _seconds("PRAMANA_QUEUE_SECONDS", 20)
+        while not _generate_lock.acquire(blocking=False):   # polled: a cancelled wait can never leave it taken
+            if time.monotonic() >= deadline:
+                yield _line("done", await run_in_threadpool(_evidence_only, q, BUSY_NOTICE))
+                return
+            await anyio.sleep(0.1)
         out: queue.Queue = queue.Queue()
         left = threading.Event()   # set when the visitor closes the page: the answer stops after the current passage
 
@@ -340,14 +348,22 @@ def ask_stream(req: AskRequest):
             finally:
                 _generate_lock.release()
             try:
-                out.put(done or _line("done", _evidence_only(q, FAILED_NOTICE)))
+                if not left.is_set():
+                    out.put(done or _line("done", _evidence_only(q, FAILED_NOTICE)))
             finally:
                 out.put(None)
 
         threading.Thread(target=work, name="pramana-answer", daemon=True).start()
         finished = False
         try:
-            while (item := out.get()) is not None:
+            while True:
+                try:
+                    item = out.get_nowait()
+                except queue.Empty:
+                    await anyio.sleep(0.05)
+                    continue
+                if item is None:
+                    break
                 yield item
             finished = True
         finally:
@@ -374,7 +390,10 @@ def spa(path: str):
     index_html = root / "index.html"
     if not index_html.is_file():
         raise HTTPException(404)
-    f = (root / path).resolve()
+    try:
+        f = (root / path).resolve()
+    except (ValueError, OSError):   # "/%00": a null byte in the path was a 500
+        f = index_html
     if path and f.is_file() and root in f.parents and f != index_html:
         return FileResponse(f)
     return FileResponse(index_html, headers=NO_CACHE)
