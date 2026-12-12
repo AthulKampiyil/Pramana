@@ -157,6 +157,12 @@ def _span(ref: str) -> tuple[str, int, int] | None:
         return None
 
 
+def facts_first() -> bool:
+    """PRAMANA_FACTS_FIRST (default 1): knowledge-base passages before raw verses; 0 = the 10 Dec mix."""
+    import os
+    return os.environ.get("PRAMANA_FACTS_FIRST", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
 def search(q: Query, k: int = 8) -> list[Evidence]:
     facts = _fact_groups(q)
     verses = _verse_hits(q, k=k * 2)
@@ -171,8 +177,16 @@ def search(q: Query, k: int = 8) -> list[Evidence]:
         if not any(_same(x, v) for x in kept):
             kept.append(v)
     verses = kept
-    n_verse = min(len(verses), max(2, k // 3) + (1 if "why" in q.concepts else 0)
-                  + (1 if specific_terms(q) else 0))   # room for verses
+    if facts_first():
+        # facts first (12 Dec 2026): sentences from knowledge-base passages were verified 30 of 80 times, from raw
+        # Sanskrit verses (no English meaning) 1 of 43. Verses fill only the slots the facts leave, plus one for a
+        # "why" question (the reasons are in commentaries, e.g. Cakrapāṇi on juice vs powder, not in facts) and one
+        # when the question names a specific term (a disease, a Sanskrit word) that the facts may not cover.
+        n_verse = min(len(verses), max(k - len(facts), (1 if "why" in q.concepts else 0)
+                                       + (1 if specific_terms(q) else 0)))
+    else:
+        n_verse = min(len(verses), max(2, k // 3) + (1 if "why" in q.concepts else 0)
+                      + (1 if specific_terms(q) else 0))   # room for verses
     evs = facts[:k - n_verse] + verses[:k - min(len(facts), k - n_verse)]
     for e in evs:
         e.terms = termdb.meanings(_terms_in(e))

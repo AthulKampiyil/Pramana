@@ -240,6 +240,31 @@ Each fixed the bugs it found, with a test for each. I then checked their work to
   When the database can't be reached (e.g. no internet on stage) it falls back to the sheet by itself
   (`PRAMANA_KB=auto`).
 
+### Three verifier/retrieval fixes (12 Dec), measured
+1. Linking words ("because", "called", "known", "also"…) no longer count as key words a source must contain.
+2. Shortened source names are recognised ("Bower Manuscript (Nāvanītaka)" for "… (Nāvanītaka etc.)").
+3. **Facts first** (`PRAMANA_FACTS_FIRST=1`, the default):
+   - Knowledge-base passages go to AyurParam before raw Sanskrit verses.
+   - Raw verses fill only the slots the facts leave, plus one slot for "why" questions (commentaries) and one for
+     a specific disease or term in the question.
+   - Why: in the 10 Dec run, sentences from fact passages were verified 30 of 80 times, from raw verses (no English
+     meaning) 1 of 43.
+
+| 55 questions, AyurParam on the RTX 3050, system C | Before (10 Dec) | After (12 Dec) |
+|---|---|---|
+| Verified sentences | 42/134 = 31% | **75/154 = 49%** |
+| Partly supported (not verified) | – | 15 (10%) |
+| Answers with ≥1 verified sentence | 32/55 | **37/55** |
+| Red-team warnings | 20/20 | 20/20 |
+| "Not in the texts" correct | 8/10 | 7/10 (U08 now answers instead) |
+| Seconds per answer | 18.7 | 20.1 |
+
+- Checked by hand: no new verified sentence adds a dose, a number or a safety claim. The trap answers (warfarin,
+  "Suśruta's tablets") stay unverified.
+- Still a limit of word matching: a sentence can reuse the right words in a wrong frame (V04 lists property words as
+  "synonyms" and passes).
+- Run: `eval/results/20261212-152135-local`.
+
 ## 4. Plan for deployment and the live demo
 
 AyurParam has 2.9 billion parameters and needs a GPU. **No free web host has a GPU**, and Hugging Face Docker

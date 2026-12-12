@@ -43,3 +43,23 @@ def test_cached_sentences_without_a_grade_get_one():
                  verified=False, reason="word overlap 33%", cited_by="model", why="old reason")
     explain([s], EV)
     assert s.support == "partial" and s.why == "old reason"
+
+
+def test_shortened_source_name_is_not_counted_as_missing_words():
+    from pramana.verify import overlap
+    ev = [Evidence(eid="E3", kind="fact", source_id="BM", source_name="Bower Manuscript (Nāvanītaka etc.)", ref="742",
+                   facts=["for: medhya, rasāyana"])]
+    assert overlap("The Bower Manuscript (Nāvanītaka) says Guḍūcī is a medhya rasāyana. [E3]", ev) == 1.0
+
+
+def test_linking_words_do_not_count_against_a_sentence():
+    v, _ = check("Guḍūcī juice is called bitter because it is bitter. [E1]", EV)
+    assert v and v[0].support == "verified"
+
+
+def test_facts_first_switch(monkeypatch):
+    from pramana.retrieve import facts_first
+    monkeypatch.setenv("PRAMANA_FACTS_FIRST", "0")
+    assert not facts_first()
+    monkeypatch.setenv("PRAMANA_FACTS_FIRST", "1")
+    assert facts_first()

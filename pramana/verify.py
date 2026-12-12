@@ -32,7 +32,10 @@ IGNORE = {"gives", "says", "source", "sources", "guduci", "pramana", "e",
           "describes", "described", "evidence", "verse", "verses", "classical",
           # English names of the property kinds: "hot potency" claims vīrya uṣṇa through "hot", not "potency"
           "taste", "tastes", "potency", "quality", "qualities", "property", "properties", "effect", "effects",
-          "post", "postdigestive", "action", "actions"}
+          "post", "postdigestive", "action", "actions",
+          # linking words that carry no claim of their own (12 Dec 2026: "called medhya because it improves memory"
+          # failed only on "called" and "because")
+          "because", "called", "known", "also", "therefore", "thus", "hence", "namely", "considered", "regarded"}
 # compared with folded words ("described" folds to "descrbed"), so the list is folded the same way (review, 10 Dec 2026)
 IGNORE = {fold(w) for w in IGNORE}
 # Word overlap cannot see meaning (HPC, 4 Dec 2026): "Powdering it would not be effective" matched a source that only
@@ -94,11 +97,27 @@ def claim_text(sentence: str, evs: list[Evidence]) -> str:
         name, ref = TBD.sub(" ", e.source_name).strip(), e.ref.strip()
         # a ref with no letters ("30") is removed only right after the source's name, never as a bare number
         parts = {name} | ({f"{name} {ref}"} if name and ref else set()) | ({ref} if re.search(r"[^\W\d_]", ref) else set())
+        parts |= _name_variants(name)
         for part in sorted(parts, key=len, reverse=True):
             if len(part) > 1:
                 # whole words only: a ref "30" must not hide the 30 of "300 g", nor "Ci 1.3" the start of "Ci 1.3.30"
                 t = re.sub(rf"(?<![\w.]){re.escape(part)}(?![\w]|\.\d)", " ", t, flags=re.I)
     return " ".join(t.split())
+
+
+def _name_variants(name: str) -> set[str]:
+    """Shorter forms of a source name that models write (12 Dec 2026): "Bower Manuscript (Nāvanītaka etc.)" is also
+    "Bower Manuscript (Nāvanītaka)", "Bower Manuscript" and "Nāvanītaka". Only parts of 2+ words or 6+ letters, so
+    a short word that is also a claim is never removed."""
+    out: set[str] = set()
+    m = re.match(r"^(.*?)\s*\((.*)\)\s*$", name)
+    if not m:
+        return out
+    base, inner = m.group(1).strip(), re.sub(r"\betc\.?", "", m.group(2)).strip(" ,.;")
+    for part in (base, inner, f"{base} ({inner})" if inner else ""):
+        if part and (len(part.split()) >= 2 or len(part) >= 6):
+            out.add(part)
+    return out
 
 
 # English words a model uses for a Sanskrit term the evidence has (folded stems). Used only to MATCH a sentence to
