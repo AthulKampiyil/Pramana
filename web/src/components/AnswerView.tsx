@@ -263,6 +263,7 @@ function Stats({ a }: { a: Answer }) {
         <div className="bar">
           <span style={{ width: `${pct}%` }} />
         </div>
+        {partial(a).length > 0 && <div className="t sub">+ {partial(a).length} partly supported</div>}
       </div>
       <div className="stat">
         <div className="n">{a.evidence.length}</div>
@@ -360,26 +361,55 @@ function AnswerPanel(props: { a: Answer; ev: Record<string, Evidence>; onCite: O
       {a.unverified.length > 0 && (
         <details className="unv">
           <summary>
-            <span>Unverified: the verifier caught these, so they are not part of the answer</span>
+            <span>
+              Not verified: the verifier caught these, so they are not part of the answer
+              {partial(a).length > 0 && (
+                <span className="unv-split">
+                  {' '}
+                  ({partial(a).length} partly supported, {a.unverified.length - partial(a).length} not supported)
+                </span>
+              )}
+            </span>
             <span className="count">{a.unverified.length}</span>
           </summary>
           <p className="matched-note">
-            Words the cited source does not contain are <mark className="miss">marked</mark>.
+            Words the cited source does not contain are <mark className="miss">marked</mark>. “Partly supported” means
+            part of the sentence is in its source: read the source before relying on it.
           </p>
-          {a.unverified.map((s, i) => (
-            <p key={i} className="sent">
+          {[...partial(a), ...a.unverified.filter((s) => s.support !== 'partial')].map((s, i) => (
+            <p key={i} className={s.support === 'partial' ? 'sent part' : 'sent'}>
+              {s.support === 'partial' && (
+                <span className="tag part" lang="en">
+                  ◐ Partly supported{typeof s.overlap === 'number' ? ` · ${Math.round(s.overlap * 100)}%` : ''}
+                </span>
+              )}
               {s.text_en && s.text_en !== s.text ? s.text : <Highlight text={s.text} words={s.missing} cls="miss" />}
               <Cites s={s} ev={ev} onCite={onCite} />
               <English s={s} />
-              <span className="why no" lang="en">
-                ✗ Why not verified: {s.why || s.reason}
-              </span>
+              {s.support === 'partial' ? (
+                <button
+                  className="why part"
+                  lang="en"
+                  onClick={() => s.citations[0] && onCite(s.citations[0], s.matched)}
+                >
+                  ◐ Not verified, partly supported: {s.why || s.reason} <u>Show what matches</u>
+                </button>
+              ) : (
+                <span className="why no" lang="en">
+                  ✗ Not supported: {s.why || s.reason}
+                </span>
+              )}
             </p>
           ))}
         </details>
       )}
     </>
   )
+}
+
+/** Unverified sentences that their cited source partly backs (never counted as verified). */
+function partial(a: Answer): Sentence[] {
+  return a.unverified.filter((s) => s.support === 'partial')
 }
 
 /** Shown while the answer streams in: which passage AyurParam is reading now. */

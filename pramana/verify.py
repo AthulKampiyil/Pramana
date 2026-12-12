@@ -24,6 +24,7 @@ NOT_FOUND = ("not found in the texts", "texts available to pramāṇa", "ग्�
 DOSE_WORDS = re.compile(r"\b(dose|dosage|parts?|pala|karṣa|karsa|māṣa|masa|tolā|gram|grams|mg|ml|yathāgni|yathābalam)\b"
                         r"|मात्रा|ग्राम|\d+\s*(?:g|mg|ml)\b", re.I)
 SUPPORT_MIN = 0.5
+PARTIAL_MIN = 0.25        # "partly supported": at least a quarter of its key words (and 2+) are in the cited source
 MATCH_MIN_WORDS = 2      # a verifier-matched source needs 2+ shared content words ("kalka is medhya" is not enough)
 IGNORE = {"gives", "says", "source", "sources", "guduci", "pramana", "e",
           # words that describe the source, not claims of their own ("The passage states that …")
@@ -321,14 +322,34 @@ def check(answer_text: str, evidence: list[Evidence], mode: str = "overlap", llm
                 sent.why = f"{score:.0%} of its key words are in {where}."
             else:
                 sent.why = f"AyurParam's own check said {where} does not support it."
+        _grade(sent, evidence, by_id)
         (verified if sent.verified else unverified).append(sent)
     return verified, unverified
+
+
+def _grade(sent: Sentence, evidence: list[Evidence], by_id: dict[str, Evidence] | None = None) -> None:
+    """Fill `support` and `overlap`. Partly supported = not verified, cites a real source that contains at least
+    PARTIAL_MIN (and MATCH_MIN_WORDS) of its key words, and adds no number, dose, claim word or negation."""
+    by_id = by_id if by_id is not None else {e.eid: e for e in evidence}
+    cited = [by_id[c] for c in sent.citations if c in by_id]
+    text = sent.text_en or sent.text
+    score, hits = overlap_hits(text, cited) if cited else (0.0, 0)
+    sent.overlap = round(score, 2)
+    if sent.verified:
+        sent.support = "verified"
+    elif (cited and len(cited) == len(sent.citations) and score >= PARTIAL_MIN and hits >= MATCH_MIN_WORDS
+          and not (added_qualifiers(text, cited) or added_claims(text, cited)) and not ECHO.search(text)):
+        sent.support = "partial"
+    else:
+        sent.support = "unsupported"
 
 
 def explain(sentences: list[Sentence], evidence: list[Evidence]) -> None:
     """Fill why / matched / missing for sentences saved before these fields existed (the demo-answer cache).
     The saved verdict is kept: the explanation is used only when a fresh check reaches the same verdict."""
     for s in sentences:
+        if not s.support:
+            _grade(s, evidence)
         if s.why:
             continue
         tagged = s.text_en or s.text

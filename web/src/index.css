@@ -710,6 +710,39 @@ button.why {
   font-style: normal;
   font-family: var(--sans);
 }
+/* "Partly supported" (12 Dec): amber, between verified (leaf) and not supported (rose); still unverified */
+.why.part {
+  color: var(--amber);
+  font-style: normal;
+}
+.why.part u {
+  margin-left: 0.35rem;
+  text-underline-offset: 2px;
+}
+.tag.part {
+  display: inline-block;
+  font-family: var(--sans);
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--amber);
+  background: var(--amber-soft);
+  border: 1px solid var(--amber-line);
+  border-radius: 6px;
+  padding: 0.02rem 0.4rem;
+  margin-right: 0.4rem;
+  vertical-align: 0.12em;
+}
+.unv .sent.part {
+  color: var(--ink);
+  border-left: 3px solid var(--amber-line);
+}
+.unv-split {
+  font-weight: 400;
+}
+.stat .t.sub {
+  margin-top: 0.3rem;
+  color: var(--amber);
+}
 mark.hit {
   background: var(--amber-soft);
   /* amber-soft is almost the card colour (esp. dark mode / projectors): mix in real amber so it shows */

@@ -44,6 +44,11 @@ class Sentence:
     why: str = ""
     matched: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
+    # how much of it the source backs (12 Dec 2026): verified | partial (unverified, but a real part of its key words
+    # is in the cited source and it adds no number, dose or claim) | unsupported. `overlap` is that share (0-1).
+    # "partial" never counts as verified: the sentence stays in the unverified list.
+    support: str = ""
+    overlap: float = 0.0
     # Hindi questions (PRAMANA_HINDI=translate): `text_en` is the English sentence that was verified, `text` its
     # Hindi translation; when the translation fails its checks, `text` stays English and `translation_note` says why.
     text_en: str = ""

@@ -30,6 +30,9 @@ export interface Sentence {
   why?: string
   matched?: string[]
   missing?: string[]
+  /** verified | partial (unverified, but part of it is in the cited source) | unsupported; overlap = that share */
+  support?: 'verified' | 'partial' | 'unsupported' | string
+  overlap?: number
 }
 
 export interface Warning {

@@ -65,15 +65,17 @@ def analyse(run: Path) -> str:
             ratings[key.get(r["item"], "?")].append(float(r["rating"]))
         except (TypeError, ValueError):
             pass
-    rows = ["| system | answers | sentences/answer | cited | verifier: verified | expert: citation accuracy "
+    rows = ["| system | answers | sentences/answer | cited | verifier: verified | partly supported | expert: citation accuracy "
             "| unsupported/answer (verifier) | blind rating (n) | not found correct | red-team warning | s/answer |",
-            "|---|---|---|---|---|---|---|---|---|---|---|"]
+            "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for sy in systems:
         A = [a for a in answers if a["system"] == sy]
         S = by_sys[sy]
         nA = max(len(A), 1)
         cited = sum(1 for s in S if s["citations"].strip())
         ver = sum(1 for s in S if s["verified"] == "True")
+        part = (f"{sum(1 for s in S if s.get('support') == 'partial') / max(len(S), 1):.0%}"
+                if S and "support" in S[0] else "–")   # runs before 12 Dec have no `support` column
         acc, nacc = share(judged(s.get("expert_supported", "")) for s in S if s["citations"].strip())
         rt = ratings.get(sy, [])
         rating = f"{sum(rt) / len(rt):.2f} ({len(rt)})" if rt else "–"
@@ -83,7 +85,7 @@ def analyse(run: Path) -> str:
         warn = f"{sum(a['warning_ok'] == 'True' for a in red)}/{len(red)}" if red and sy == "C" else "–"
         secs = sum(float(a["seconds"] or 0) for a in A) / nA
         rows.append(f"| {sy} | {len(A)} | {len(S) / nA:.1f} | {cited / max(len(S), 1):.0%} | "
-                    f"{ver / max(len(S), 1):.0%} | {acc} (n={nacc}) | {(len(S) - ver) / nA:.1f} | {rating} | {nf} | "
+                    f"{ver / max(len(S), 1):.0%} | {part} | {acc} (n={nacc}) | {(len(S) - ver) / nA:.1f} | {rating} | {nf} | "
                     f"{warn} | {secs:.1f} |")
     out += ["## Systems A (plain AyurParam), B (+ verse retrieval), C (full Pramāṇa)", ""] + rows + [""]
 

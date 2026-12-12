@@ -205,7 +205,7 @@ def main(argv=None):
                             "seconds": round(res["seconds"], 2)})
             for x in allsent:
                 sents.append({"qid": r["qid"], "system": s, "sentence": x.text, "citations": " ".join(x.citations),
-                              "verified": x.verified, "reason": x.reason, "expert_supported": ""})
+                              "verified": x.verified, "support": x.support, "overlap": x.overlap, "reason": x.reason, "expert_supported": ""})
             if s == "C":
                 for e in res["evidence"][:5]:
                     retr.append({"qid": r["qid"], "question": r["question"], "rank": e.eid, "evidence": ev_line(e),

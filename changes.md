@@ -227,6 +227,19 @@ Each fixed the bugs it found, with a test for each. I then checked their work to
   only if someone copies those files in locally.
 - The bug fixes from the agent review alone raised the verified share from 27% (before) to 30.5%.
 
+### "Partly supported" label and Neo4j (12 Dec)
+- Unverified sentences are now split in two:
+  - **◐ Partly supported:** at least 25% (and 2+) of its key words are in the cited source, and it adds no number,
+    dose, claim word or negation.
+  - **✗ Not supported:** everything else.
+- "Partly supported" never counts as verified: the sentence stays in the "Not verified" list, with "Show what matches".
+- Stored demo answers get the label when loaded (`verify.explain`), so the cache did not need rebuilding. Demo 3 now
+  shows 1 partly supported sentence, demo 4 shows 2, demo 5 shows 1.
+- `eval/analyse.py` has a "partly supported" column, from runs made after this change.
+- Neo4j: with `NEO4J_*` in `.env` the app reads Pramāṇa's own AuraDB. Its 159 Guḍūcī facts match the sheet exactly.
+  When the database can't be reached (e.g. no internet on stage) it falls back to the sheet by itself
+  (`PRAMANA_KB=auto`).
+
 ## 4. Plan for deployment and the live demo
 
 AyurParam has 2.9 billion parameters and needs a GPU. **No free web host has a GPU**, and Hugging Face Docker
