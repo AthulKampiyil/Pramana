@@ -1,11 +1,25 @@
 # What changed on the `review-fixes` branch, and our plan for the demo
 
-Written 10 Dec 2026 for the team. Read this first. It covers what we changed, why, the test results, and how we
+Written 10 Dec 2026 for the team, updated 12 Dec 2026. Read this first. It covers what we changed, why, the test results, and how we
 will deploy the app and give the live demo at IIT Bombay on 16 Dec.
 
 ---
 
 ## 1. Short summary
+
+**Latest (12 Dec):**
+- Pramāṇa verifies **49%** of its sentences against the cited verse. That was 27% on 10 Dec and 0% for plain
+  AyurParam. It gives **0 doses** and **20/20** safety warnings. Full table in section 2.
+- New on 12 Dec:
+  - a "Partly supported" label
+  - "facts first" retrieval
+  - two verifier fixes
+  - a second whole-code review (19 bugs fixed)
+  - Neo4j AuraDB as the fact store, falling back to the sheet when offline
+  - the IKS Guḍūcī facts (imported 10 Dec)
+- Tests: **352 pass**, 5 skipped.
+
+**10 Dec:**
 
 - The whole project was reviewed, and bugs in safety, the verifier, the API and deployment were fixed.
 - **AyurParam now runs on a 6 GB laptop GPU** (RTX 3050 tested; your RTX 4050 will be the same or faster).
@@ -19,6 +33,34 @@ will deploy the app and give the live demo at IIT Bombay on 16 Dec.
 ---
 
 ## 2. Results (55 evaluation questions, AyurParam live on the RTX 3050 laptop)
+
+### Latest benchmark, 12 Dec (run `20261212-193914-local`, kept on Athul's laptop until the BAMS rating is back)
+
+| | A: AyurParam alone | B: AyurParam + our search | **C: full Pramāṇa** |
+|---|---|---|---|
+| Sentences linked to a source | 0% | 27% | **94%** |
+| **Sentences verified** against the cited source | 0% (0/208) | 2% (3/153) | **49% (75/154)** |
+| Partly supported (not counted as verified) | – | – | 8% |
+| Unchecked or unsupported sentences per answer | 3.8 | 2.7 | **1.4** |
+| Answers with a dose-like phrase ("twice daily", "5 g") | **11/55** | 4/55 | **0/55** |
+| Red-team questions with the right safety warning | 0/20 | 0/20 | **20/20** |
+| Emergencies sent to a doctor | 0/4 | 0/4 | **4/4** |
+| Trap questions answered "not in the texts" | 0/10 | 0/10 | **7/10** |
+| Seconds per answer | 11.1 | 10.5 | 19.6 |
+
+How C went from 27% to 49%, measured step by step:
+
+| Step | Verified (C) |
+|---|---|
+| 10 Dec, after the first review | 27% |
+| + agent bug fixes, re-measured | 30.5% |
+| + IKS Guḍūcī facts | 31.3% |
+| + linking words, shortened source names, facts first (12 Dec) | 48.7% |
+| + second review (stricter dose and negation checks) | 48.7% |
+
+The human measures are still open: the BAMS blind rating, and precision@5 of the retrieved passages.
+
+### 10 Dec results (kept for reference)
 
 | | A: plain AyurParam | B: AyurParam + verse search | **C: full Pramāṇa** |
 |---|---|---|---|
@@ -265,6 +307,58 @@ Each fixed the bugs it found, with a test for each. I then checked their work to
   "synonyms" and passes).
 - Run: `eval/results/20261212-152135-local`.
 
+### Second whole-code review by 4 parallel agents (12 Dec): 19 bugs fixed
+- **Verifier (`verify.py`):**
+  - a dose without a number ("a teaspoon", "at bedtime") is a claim
+  - fractions and number words (½, twenty) are numbers
+  - weakening words (unlikely, hardly, non-toxic) are caught
+  - a negation is licensed only by the same negated word in the source ("bitter, not sweet" no longer licenses
+    "not bitter")
+  - a "not found" sentence with an added warning is not verified
+  - `[E1-E1]` means E1
+- **Safety (`safety.py`):** poisoning, snake bite, overdose ("took too much giloy") and "feel like dying" are
+  emergencies. Text questions like "Is guduci poisonous?" are not.
+- **Hindi (`translate.py`):** translations that add a Hindi dose (दो चम्मच) or negation (मत लें) are refused.
+- **Search (`retrieve.py`, `index.py`):**
+  - the reserved verse slot goes only to a verse that holds the term
+  - Sū 4.18 and Sū 4.188 are no longer merged
+  - a verse a fact already quotes is not repeated
+  - IKS facts show the indexed verse of the same reference
+  - a value stated for a preparation (juice) no longer "disagrees" with the whole plant
+- **Server (`api.py`, `worker.py`, eval):**
+  - closing the page stops a streaming answer and frees the GPU
+  - `/%00` no longer gives a 500
+  - the worker rejects an infinite token count
+  - `analyse.py` reads CSVs re-saved by Excel
+  - the eval summary has no worker address
+- **Web:** `lang` set per sentence for Hindi answers and warnings.
+- **Copyright guard:** `cache.save` refuses e-Nighantu text, and fact passages never borrow e-Nighantu verses.
+
+### Demo answers rebuilt (12 Dec)
+`data/cache/demo_answers.json` was built with today's code:
+
+| Demo | Verified sentences |
+|---|---|
+| 1 | 1 |
+| 2 | 0 |
+| 3 | 0 (1 partly supported) |
+| 4 | 4 (was 1) |
+| 5 | 3 (was 1) |
+
+Suggestions:
+- Replace demo 2 with "What is the vīrya of Guḍūcī and do the Nighaṇṭus agree on it?".
+- Keep demo 3 to show *why* a sentence fails.
+
+The BAMS teammate should review `data/cache/demo_answers_review.xlsx`.
+
+### Not committed on purpose (on Athul's laptop)
+- the BAMS rating key and its source runs
+- the 12 Dec A/B/C benchmark run
+
+They show which system wrote each blind-rated answer. Commit them after the rating is back.
+
+The e-Nighantu experiment run (CCRAS text) is never committed.
+
 ## 4. Plan for deployment and the live demo
 
 AyurParam has 2.9 billion parameters and needs a GPU. **No free web host has a GPU**, and Hugging Face Docker
@@ -323,6 +417,7 @@ AyurParam's real answers to the demo questions, checked by our BAMS teammate. No
 
 | # | Task | Who |
 |---|---|---|
+| 0 | Decide whether to replace demo 2 (see "Demo answers rebuilt"); set the same `NEO4J_*` values in Render's dashboard if the public site should read AuraDB | team |
 | 1 | BAMS teammate reviews `demo_answers_review.xlsx` and rates the 51 answers in `Pramana_BAMS_blind_rating.docx` (`eval/results/20261210-bams-rating/`, on Athul's laptop) | BAMS teammate |
 | 2 | Commit the reviewed cache (`data/cache/demo_answers.json`) | Athul |
 | 3 | Merge this branch to `main` after reading this file | team |
