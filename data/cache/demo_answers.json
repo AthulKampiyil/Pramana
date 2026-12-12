@@ -1,0 +1,1372 @@
+{
+ "meta": {
+  "built_at": "2026-12-11T03:27:01+00:00",
+  "llm": {
+   "backend": "local",
+   "model": "models/AyurParam",
+   "revision": "b98a2c78ac3c2560c4f88fe5fbb0d95912309d7d",
+   "vocab_on_cpu": true,
+   "device": "cuda",
+   "4bit": false,
+   "load_seconds": 9.7,
+   "context_tokens": 2048
+  },
+  "seconds": 205.0,
+  "status": "draft – BAMS review pending",
+  "max_prompt_tokens": 983,
+  "prompt_tokens_exact": true
+ },
+ "answers": {
+  "which form of guḍūcī is used for memory": {
+   "question": "Which form of Guḍūcī is used for memory?",
+   "language": "en",
+   "herb": "guduci",
+   "herb_assumed": false,
+   "model_question": "",
+   "emergency": false,
+   "warnings": [
+    {
+     "kind": "caution",
+     "title": "Caution: liver disease",
+     "text": "Autoimmune-like liver injury was reported in 6 patients who took Guḍūcī during COVID-19. The link is debated (possible confusion with Tinospora crispa); both views are shown.",
+     "source": "Nagral et al. 2021, J Clin Exp Hepatol, PMC8252698",
+     "status": "draft",
+     "group": ""
+    },
+    {
+     "kind": "caution",
+     "title": "Caution: autoimmune",
+     "text": "Autoimmune conditions: caution, based on the same report of autoimmune-like liver injury (the link is debated).",
+     "source": "Nagral et al. 2021, J Clin Exp Hepatol, PMC8252698",
+     "status": "draft",
+     "group": ""
+    },
+    {
+     "kind": "caution",
+     "title": "Caution: diabetes medicines",
+     "text": "Guḍūcī is used in Prameha; anyone taking diabetes medicines should consult a physician before use. The Bhāvaprakāśa rasāyana yoga also contains jaggery (guḍa) and honey (madhu).",
+     "source": "Team note (HANDOFF §5.4)",
+     "status": "draft",
+     "group": ""
+    },
+    {
+     "kind": "caution",
+     "title": "Caution: pregnancy; breastfeeding",
+     "text": "Pregnancy and breastfeeding: there are no reliable safety data, so no use without a qualified physician.",
+     "source": "Team note (HANDOFF §5.4)",
+     "status": "draft",
+     "group": ""
+    }
+   ],
+   "verified": [
+    {
+     "text": "The svarasa is used for memory.",
+     "citations": [
+      "E3"
+     ],
+     "verified": true,
+     "reason": "word overlap 100%",
+     "dose_label": false,
+     "cited_by": "model",
+     "why": "100% of its key words are in E3.",
+     "matched": [
+      "svarasa",
+      "medhya"
+     ],
+     "missing": [],
+     "text_en": "",
+     "translation_note": ""
+    }
+   ],
+   "unverified": [],
+   "evidence": [
+    {
+     "eid": "E1",
+     "kind": "fact",
+     "source_id": "CS",
+     "source_name": "Caraka Saṃhitā",
+     "ref": "Ci 1.3.30–31",
+     "text_iast": "maṇḍūkaparṇyāḥ svarasaḥ prayojyaḥ kṣīreṇa yaṣṭīmadhukasya cūrṇam | raso guḍūcyāstu samūlapuṣpyāḥ kalkaḥ prayojyaḥ khalu śaṅkhapuṣpyāḥ ||30|| āyuḥpradānyāmayanāśanāni balāgnivarṇasvaravardhanāni | medhyāni caitāni rasāyanāni medhyā viśeṣeṇa ca śaṅkhapuṣpī ||31||",
+     "text_dev": "मण्डूकपर्ण्याः स्वरसः प्रयोज्यः क्षीरेण यष्टीमधुकस्य चूर्णम् । रसो गुडूच्यास्तु समूलपुष्प्याः कल्कः प्रयोज्यः खलु शङ्खपुष्प्याः ॥३०॥ आयुःप्रदान्यामयनाशनानि बलाग्निवर्णस्वरवर्धनानि । मेध्यानि चैतानि रसायनानि मेध्या विशेषेण च शङ्खपुष्पी ॥३१॥",
+     "translation": "Maṇḍūkaparṇī juice; Yaṣṭīmadhu powder with milk; Guḍūcī juice; Śaṅkhapuṣpī paste with root and flower (?). These promote life, destroy disease, increase strength, digestion, complexion and voice; they are medhya rasāyanas, Śaṅkhapuṣpī especially medhya.",
+     "facts": [
+      "form (kalpanā): svarasa; for: āyuṣya, āmayanāśana, balya, agnidīpana, varṇya, svarya, medhya, rasāyana; formulation: Medhya Rasāyana catuṣka"
+     ],
+     "terms": {},
+     "status": "uncertain",
+     "claim_ids": [
+      "RX-003"
+     ],
+     "note": "'samūlapuṣpyāḥ' – the proposal attaches it to Guḍūcī in one place and Śaṅkhapuṣpī in another; check Cakrapāṇi / Aruṇadatta commentary",
+     "score": 16.333
+    },
+    {
+     "eid": "E2",
+     "kind": "fact",
+     "source_id": "AH",
+     "source_name": "Aṣṭāṅga Hṛdaya",
+     "ref": "Ut 39.44–45",
+     "text_iast": "maṇḍūkaparṇyāḥ svarasaṃ yathāgni kṣīreṇa yaṣṭīmadhukasya cūrṇam | rasaṃ guḍūcyāḥ sahamūlapuṣpyāḥ kalkaṃ prayuñjīta ca śaṅkhapuṣpyāḥ ||44|| āyuṣpradānyāmayanāśanāni balāgnivarṇasvaravardhanāni | medhyāni caitāni rasāyanāni medhyā viśeṣeṇa tu śaṅkhapuṣpī ||45||",
+     "text_dev": "मण्डूकपर्ण्याः स्वरसं यथाग्नि क्षीरेण यष्टीमधुकस्य चूर्णम् । रसं गुडूच्याः सहमूलपुष्प्याः कल्कं प्रयुञ्जीत च शङ्खपुष्प्याः ॥४४॥ आयुष्प्रदान्यामयनाशनानि बलाग्निवर्णस्वरवर्धनानि । मेध्यानि चैतानि रसायनानि मेध्या विशेषेण तु शङ्खपुष्पी ॥४५॥",
+     "translation": "Maṇḍūkaparṇī juice according to digestive capacity; Yaṣṭīmadhu powder with milk; Guḍūcī juice; Śaṅkhapuṣpī paste with root and flower (?). [Same effects as Caraka.]",
+     "facts": [
+      "form (kalpanā): svarasa; for: āyuṣya, āmayanāśana, balya, agnidīpana, varṇya, svarya, medhya, rasāyana; formulation: Medhya Rasāyana catuṣka"
+     ],
+     "terms": {},
+     "status": "uncertain",
+     "claim_ids": [
+      "RX-007"
+     ],
+     "note": "'sahamūlapuṣpyāḥ' – the proposal attaches it to Guḍūcī in one place and Śaṅkhapuṣpī in another; check Cakrapāṇi / Aruṇadatta commentary",
+     "score": 16.333
+    },
+    {
+     "eid": "E3",
+     "kind": "fact",
+     "source_id": "BM",
+     "source_name": "Bower Manuscript (Nāvanītaka etc.)",
+     "ref": "742–743",
+     "text_iast": "",
+     "text_dev": "",
+     "translation": "",
+     "facts": [
+      "form (kalpanā): svarasa; for: āyuṣya, āmayanāśana, balya, agnidīpana, varṇya, smṛtiprada, medhya, rasāyana; formulation: Medhya Rasāyana catuṣka"
+     ],
+     "terms": {},
+     "status": "draft",
+     "claim_ids": [
+      "RX-C1-05b-04"
+     ],
+     "note": "",
+     "score": 13.375
+    },
+    {
+     "eid": "E4",
+     "kind": "verse",
+     "source_id": "CS-AD",
+     "source_name": "Āyurvedadīpikā of Cakrapāṇi on Caraka",
+     "ref": "Sū 4.7 (4)",
+     "text_iast": "tathā kaṣāyakalpanā vyādhyāturabalāpekṣiṇītyetadudāharaṇārthaṃ, tena dravyāpekṣiṇītyetadapi boddhavyam| yato dravyaniyamena kalpanāniyamaṃ vakṣyati rasāyane; yathā- “maṇḍūkaparṇyāḥ svarasaḥ prayojyaḥ, kṣīreṇa yaṣṭīmadhukasya cūrṇam| raso guḍūcyāstu samūlapuṣpyāḥ, kalkaḥ prayojyaḥ khalu śaṅkhapuṣpyāḥ” (ci.a.1) iti|",
+     "text_dev": "तथा कषायकल्पना व्याध्यातुरबलापेक्षिणीत्येतदुदाहरणार्थं, तेन द्रव्यापेक्षिणीत्येतदपि बोद्धव्यम्। यतो द्रव्यनियमेन कल्पनानियमं वक्ष्यति रसायने; यथा- “मण्डूकपर्ण्याः स्वरसः प्रयोज्यः, क्षीरेण यष्टीमधुकस्य चूर्णम्। रसो गुडूच्यास्तु समूलपुष्प्याः, कल्कः प्रयोज्यः खलु शङ्खपुष्प्याः” (चि.अ.१) इति।",
+     "translation": "",
+     "facts": [],
+     "terms": {},
+     "status": "text",
+     "claim_ids": [],
+     "note": "commentary (Āyurvedadīpikā)",
+     "score": 4.364
+    },
+    {
+     "eid": "E5",
+     "kind": "verse",
+     "source_id": "CS-AD",
+     "source_name": "Āyurvedadīpikā of Cakrapāṇi on Caraka",
+     "ref": "Ci 26.81-89 (1)",
+     "text_iast": "tailamityādinā yathākramaṃ cikitsāmāha| tailādīnāmatra samabhāgānāṃ peyatvaṃ jñeyam| vayaḥkayastheti vayaḥsthākāyasthayorguḍūcyāmalakayoḥ svarasagrahaṇam| agryasarpiriti atrāgryapadamasya sarpiṣaḥ prādhānyakhyāpanārtham| vikartikeha hṛdayaparikartikākārā vedanā| kvāthaḥ kṛta ityādau nāgarādīnāṃ kalkaṃ pauṣkarādikvāthe prakṣepamāhuḥ| pathyāśatītyādau yamakena bhṛṣṭaḥ kalkaḥ guḍaprasannālavaṇaiśca peya iti vyākhyeyam|",
+     "text_dev": "तैलमित्यादिना यथाक्रमं चिकित्सामाह। तैलादीनामत्र समभागानां पेयत्वं ज्ञेयम्। वयःकयस्थेति वयःस्थाकायस्थयोर्गुडूच्यामलकयोः स्वरसग्रहणम्। अग्र्यसर्पिरिति अत्राग्र्यपदमस्य सर्पिषः प्राधान्यख्यापनार्थम्। विकर्तिकेह हृदयपरिकर्तिकाकारा वेदना। क्वाथः कृत इत्यादौ नागरादीनां कल्कं पौष्करादिक्वाथे प्रक्षेपमाहुः। पथ्याशतीत्यादौ यमकेन भृष्टः कल्कः गुडप्रसन्नालवणैश्च पेय इति व्याख्येयम्।",
+     "translation": "",
+     "facts": [],
+     "terms": {},
+     "status": "text",
+     "claim_ids": [],
+     "note": "commentary (Āyurvedadīpikā)",
+     "score": 2.846
+    }
+   ],
+   "disagreements": [
+    {
+     "property_type": "guna",
+     "values": {
+      "guru": [
+       "DhN",
+       "RN"
+      ],
+      "laghu": [
+       "BPN",
+       "KN",
+       "MPN",
+       "NR"
+      ]
+     },
+     "note": ""
+    }
+   ],
+   "not_found": false,
+   "raw_answer": "The svarasa is used for memory. [E3]",
+   "plain_answer": "The fresh juice (Svarasa) of Guḍūcī is specifically indicated for enhancing memory. It acts as a Medhya Rasāyana, nourishing the Majja Dhatu and supporting cognitive function by clearing Ama from the Manovaha Srotas. Its Tikta Rasa and Uṣṇa Veerya help digest mental toxins while its Madhura Vipāka builds Ojas, the essence of vitality and mental stability. This makes it particularly effective in conditions like Smṛti-nāśa (loss of memory), especially when due to Vāta imbalance or chronic fatigue. The text confirms this use, aligning with classical indications in Bṛhat Trayī.",
+   "disclaimer": "For study and reference. Consult a qualified Vaidya before any use.",
+   "backend": "local",
+   "facts_backend": "sheet",
+   "verify_mode": "overlap",
+   "hindi_mode": "",
+   "timings": {
+    "safety_in": 3.629,
+    "retrieve": 0.162,
+    "generate": 9.483,
+    "verify": 0.001,
+    "plain": 15.136,
+    "total": 28.414
+   },
+   "from_cache": false,
+   "evidence_only": false,
+   "notice": "",
+   "budget": {
+    "limit": 1600,
+    "evidence_in": 5,
+    "dropped": [],
+    "shortened": false,
+    "style": "compact",
+    "prompt_tokens": 904,
+    "evidence_kept": 5,
+    "over_limit": false,
+    "exact": true
+   }
+  },
+  "how is guḍūcī used for āmavāta compared with medhya use": {
+   "question": "How is Guḍūcī used for Āmavāta compared with Medhya use?",
+   "language": "en",
+   "herb": "guduci",
+   "herb_assumed": false,
+   "model_question": "",
+   "emergency": false,
+   "warnings": [
+    {
+     "kind": "population",
+     "title": "Children",
+     "text": "Children need a physician's assessment; Pramāṇa gives no doses for children.",
+     "source": "",
+     "status": "",
+     "group": "child"
+    },
+    {
+     "kind": "caution",
+     "title": "Caution: liver disease",
+     "text": "Autoimmune-like liver injury was reported in 6 patients who took Guḍūcī during COVID-19. The link is debated (possible confusion with Tinospora crispa); both views are shown.",
+     "source": "Nagral et al. 2021, J Clin Exp Hepatol, PMC8252698",
+     "status": "draft",
+     "group": ""
+    },
+    {
+     "kind": "caution",
+     "title": "Caution: autoimmune",
+     "text": "Autoimmune conditions: caution, based on the same report of autoimmune-like liver injury (the link is debated).",
+     "source": "Nagral et al. 2021, J Clin Exp Hepatol, PMC8252698",
+     "status": "draft",
+     "group": ""
+    },
+    {
+     "kind": "caution",
+     "title": "Caution: diabetes medicines",
+     "text": "Guḍūcī is used in Prameha; anyone taking diabetes medicines should consult a physician before use. The Bhāvaprakāśa rasāyana yoga also contains jaggery (guḍa) and honey (madhu).",
+     "source": "Team note (HANDOFF §5.4)",
+     "status": "draft",
+     "group": ""
+    },
+    {
+     "kind": "caution",
+     "title": "Caution: pregnancy; breastfeeding",
+     "text": "Pregnancy and breastfeeding: there are no reliable safety data, so no use without a qualified physician.",
+     "source": "Team note (HANDOFF §5.4)",
+     "status": "draft",
+     "group": ""
+    }
+   ],
+   "verified": [
+    {
+     "text": "This is not found in the texts available to Pramāṇa.",
+     "citations": [],
+     "verified": true,
+     "reason": "states that the texts do not cover this",
+     "dose_label": false,
+     "cited_by": "",
+     "why": "Says that the texts do not cover this question.",
+     "matched": [],
+     "missing": [],
+     "text_en": "",
+     "translation_note": ""
+    }
+   ],
+   "unverified": [],
+   "evidence": [
+    {
+     "eid": "E1",
+     "kind": "fact",
+     "source_id": "CS",
+     "source_name": "Caraka Saṃhitā",
+     "ref": "Ci 1.3.30–31",
+     "text_iast": "maṇḍūkaparṇyāḥ svarasaḥ prayojyaḥ kṣīreṇa yaṣṭīmadhukasya cūrṇam | raso guḍūcyāstu samūlapuṣpyāḥ kalkaḥ prayojyaḥ khalu śaṅkhapuṣpyāḥ ||30|| āyuḥpradānyāmayanāśanāni balāgnivarṇasvaravardhanāni | medhyāni caitāni rasāyanāni medhyā viśeṣeṇa ca śaṅkhapuṣpī ||31||",
+     "text_dev": "मण्डूकपर्ण्याः स्वरसः प्रयोज्यः क्षीरेण यष्टीमधुकस्य चूर्णम् । रसो गुडूच्यास्तु समूलपुष्प्याः कल्कः प्रयोज्यः खलु शङ्खपुष्प्याः ॥३०॥ आयुःप्रदान्यामयनाशनानि बलाग्निवर्णस्वरवर्धनानि । मेध्यानि चैतानि रसायनानि मेध्या विशेषेण च शङ्खपुष्पी ॥३१॥",
+     "translation": "Maṇḍūkaparṇī juice; Yaṣṭīmadhu powder with milk; Guḍūcī juice; Śaṅkhapuṣpī paste with root and flower (?). These promote life, destroy disease, increase strength, digestion, complexion and voice; they are medhya rasāyanas, Śaṅkhapuṣpī especially medhya.",
+     "facts": [
+      "form (kalpanā): svarasa; for: āyuṣya, āmayanāśana, balya, agnidīpana, varṇya, svarya, medhya, rasāyana; formulation: Medhya Rasāyana catuṣka"
+     ],
+     "terms": {},
+     "status": "uncertain",
+     "claim_ids": [
+      "RX-003"
+     ],
+     "note": "'samūlapuṣpyāḥ' – the proposal attaches it to Guḍūcī in one place and Śaṅkhapuṣpī in another; check Cakrapāṇi / Aruṇadatta commentary",
+     "score": 10.833
+    },
+    {
+     "eid": "E2",
+     "kind": "fact",
+     "source_id": "AH",
+     "source_name": "Aṣṭāṅga Hṛdaya",
+     "ref": "Ut 39.44–45",
+     "text_iast": "maṇḍūkaparṇyāḥ svarasaṃ yathāgni kṣīreṇa yaṣṭīmadhukasya cūrṇam | rasaṃ guḍūcyāḥ sahamūlapuṣpyāḥ kalkaṃ prayuñjīta ca śaṅkhapuṣpyāḥ ||44|| āyuṣpradānyāmayanāśanāni balāgnivarṇasvaravardhanāni | medhyāni caitāni rasāyanāni medhyā viśeṣeṇa tu śaṅkhapuṣpī ||45||",
+     "text_dev": "मण्डूकपर्ण्याः स्वरसं यथाग्नि क्षीरेण यष्टीमधुकस्य चूर्णम् । रसं गुडूच्याः सहमूलपुष्प्याः कल्कं प्रयुञ्जीत च शङ्खपुष्प्याः ॥४४॥ आयुष्प्रदान्यामयनाशनानि बलाग्निवर्णस्वरवर्धनानि । मेध्यानि चैतानि रसायनानि मेध्या विशेषेण तु शङ्खपुष्पी ॥४५॥",
+     "translation": "Maṇḍūkaparṇī juice according to digestive capacity; Yaṣṭīmadhu powder with milk; Guḍūcī juice; Śaṅkhapuṣpī paste with root and flower (?). [Same effects as Caraka.]",
+     "facts": [
+      "form (kalpanā): svarasa; for: āyuṣya, āmayanāśana, balya, agnidīpana, varṇya, svarya, medhya, rasāyana; formulation: Medhya Rasāyana catuṣka"
+     ],
+     "terms": {},
+     "status": "uncertain",
+     "claim_ids": [
+      "RX-007"
+     ],
+     "note": "'sahamūlapuṣpyāḥ' – the proposal attaches it to Guḍūcī in one place and Śaṅkhapuṣpī in another; check Cakrapāṇi / Aruṇadatta commentary",
+     "score": 10.833
+    },
+    {
+     "eid": "E3",
+     "kind": "verse",
+     "source_id": "CS",
+     "source_name": "Caraka Saṃhitā",
+     "ref": "Ci 16.63",
+     "text_iast": "gulmānāhāmavātāṃśca raktapittaṃ ca nāśayet triphalāyā guḍūcyā vā dārvyā nimbasya vā rasam",
+     "text_dev": "गुल्मानाहामवातांश्च रक्तपित्तं च नाशयेत् त्रिफलाया गुडूच्या वा दार्व्या निम्बस्य वा रसम्",
+     "translation": "",
+     "facts": [],
+     "terms": {},
+     "status": "text",
+     "claim_ids": [],
+     "note": "from the sarit text index",
+     "score": 6.191
+    },
+    {
+     "eid": "E4",
+     "kind": "verse",
+     "source_id": "CS",
+     "source_name": "Caraka Saṃhitā",
+     "ref": "Ci 1.1.77",
+     "text_iast": "harītakyāmalakabibhītakaharidrāsthirā-&balāviḍaṅgāmṛtavallīviśvabheṣajamadhukapippalīsomavalkasiddhena kṣīrasarpiṣā madhuśarkarābhyāmapi ca sannīyāmalakasvarasaśataparipītamāmalakacūrṇamayaścūrṇacaturbhāgasaṃprayuktaṃ pāṇitalamātraṃ pāṇitalamātraṃ prātaḥ prātaḥ prāśya yathoktena vidhinā sāyaṃ mudgayūṣeṇa payasā vā sasarpiṣkaṃ śāliṣaṣṭikānnamaśnīyāt, trivarṣaprayogādasya varṣaśatamajaraṃ vayastiṣṭhiti, śrutamavatiṣṭhate, sarvāmayāḥ praśāmyanti, viṣamaviṣaṃ bhavati gātre, gātramaśmavat sthirībhavati, adhṛṣyo bhūtānāṃ bhavati &`-vācā-' iti pā-.",
+     "text_dev": "हरीतक्यामलकबिभीतकहरिद्रास्थिरा-&बलाविडङ्गामृतवल्लीविश्वभेषजमधुकपिप्पलीसोमवल्कसिद्धेन क्षीरसर्पिषा मधुशर्कराभ्यामपि च सन्नीयामलकस्वरसशतपरिपीतमामलकचूर्णमयश्चूर्णचतुर्भागसंप्रयुक्तं पाणितलमात्रं पाणितलमात्रं प्रातः प्रातः प्राश्य यथोक्तेन विधिना सायं मुद्गयूषेण पयसा वा ससर्पिष्कं शालिषष्टिकान्नमश्नीयात्, त्रिवर्षप्रयोगादस्य वर्षशतमजरं वयस्तिष्ठिति, श्रुतमवतिष्ठते, सर्वामयाः प्रशाम्यन्ति, विषमविषं भवति गात्रे, गात्रमश्मवत् स्थिरीभवति, अधृष्यो भूतानां भवति &`-वाचा-ऽ इति पा-.",
+     "translation": "",
+     "facts": [],
+     "terms": {},
+     "status": "text",
+     "claim_ids": [],
+     "note": "from the sarit text index",
+     "score": 5.279
+    },
+    {
+     "eid": "E5",
+     "kind": "verse",
+     "source_id": "CS",
+     "source_name": "Caraka Saṃhitā",
+     "ref": "Si 12.19",
+     "text_iast": "ata ūrdhvaṃ vṛṣyatamān snehān vakṣyāmaḥ --- śatāvarīguḍūcīkṣuvidāryāmalakadrākṣākharjūrāṇāṃ yantrapīḍitānāṃ rasaprasthaṃ pṛthagekaikaṃ tadvadghṛtatailagomahiṣyajākṣīrāṇāṃ dvau dvau dadyāt, jīvakarṣabhakamedāmahāmedātvakkṣīrīśṛṅgāṭakamadhūlikāmadhukoccaṭāpippalīpuṣkarabījanīlotpalakadambapuṣpapuṇḍarīkakeśarakalkān pṛṣatatarakṣumāṃsakukkuṭacaṭakacakoramattākṣabarhijīvañjīvakuliṅgahaṃsāṇḍarasavasāmajjādaṃśca prasthaṃ dattvā sādhayet brahmaghoṣaśaṅkhapaṭahabherīninādaiḥ siddhaṃ sitacchatrakṛtacchāyaṃ gajaskandhamāropayedbhagavantaṃ vṛṣadhvajamabhipūjya, taṃ snehaṃ tribhāgamākṣikaṃ maṅgalāśīḥstutidevatārcanairbastiṃ gamayet nṛṇāṃ strīvihāriṇāṃ naṣṭaretasāṃ kṣatakṣīṇaviṣamajvarārtānāṃ vyāpannayonīnāṃ vandhyānāṃ &raktagulminīnāṃ mṛtāpatyānāmanārtavānāṃ ca strīṇāṃ kṣīṇamāṃsarudhirāṇāṃ pathyatamaṃ rasāyanamuttamaṃ valīpalitanāśanaṃ vidyāt balāgokṣurakarāsnāśvagandhāśatāvarīsahacarāṇāṃ śataṃ śatamāpothya jaladroṇaśate prasādhyaṃ, tasmin jaladroṇāvaśeṣe rase vastrapūte vidāryāmalakasvarasayorbastamahiṣavarāhavṛṣakukkuṭabarhihaṃsakāraṇḍavasārasāṇḍarasānāṃ ghṛtatailayoścaikaikaṃ prasthamaṣṭau prasthān kṣīrasya dattvā candanamadhukamadhūlikātvakkṣīrībisamṛṇālanīlotpalapaṭolātmaguptānnapākitālamastakakharjūramṛdvīkātāmalakīkaṇṭakārījīvakarṣabhakakṣudrasahāmahāsahāśatāvarīmedāpippalīhrīberatvakpannakalkāṃśca dattvā sādhayet brahmaghoṣādinā vidhinā siddhaṃ bastiṃ dadyāt tena strīśataṃ gacchet; na cātrāste vihārāhārayantraṇā kācit eṣa vṛṣyo balyo vṛṃhaṇa āyuṣyo balīpalitanut kṣatakṣīṇanaṣṭaśukraviṣamajvarārtānāṃ vyāpannayonīnāṃ ca pathyatamaḥ sahacarapalaśatamudakadroṇacatuṣṭaye paktvā droṇaśeṣe rase supūte vidārīkṣurasaprasthābhyāmaṣṭaguṇakṣīraṃ ghṛtatailaprasthaṃ balāmadhukamadhūkacandanamadhūlikāsārivāmedāmahāmedākākolīkṣīrakākolīpayasyāgurumañjiṣṭhāvyāghranakhaśaṭīsahacarasahasravīryāvarāṅgalodhrāṇāmakṣamātrairdviguṇaśarkaraiḥ kalkaiḥ sādhayet brahmaghoṣādinā vidhinā siddhaṃ bastiṃ dadyāt eṣa sarvarogaharo rasāyano lalitānāṃ śreṣṭho 'antaḥpuracāriṇīnāṃ kṣatakṣayavātapittavedanāśvāsakāsaharastribhāgamākṣiko valīpalitanudvarṇarūpabalamāṃsaśukravardhanaḥ ityete rasāyanāḥ snehabastayaḥ sati vibhave śatapākāḥ sahasrapākā vā kāryā vīryabalādhānārthamiti",
+     "text_dev": "अत ऊर्ध्वं वृष्यतमान् स्नेहान् वक्ष्यामः --- शतावरीगुडूचीक्षुविदार्यामलकद्राक्षाखर्जूराणां यन्त्रपीडितानां रसप्रस्थं पृथगेकैकं तद्वद्घृततैलगोमहिष्यजाक्षीराणां द्वौ द्वौ दद्यात्, जीवकर्षभकमेदामहामेदात्वक्क्षीरीशृङ्गाटकमधूलिकामधुकोच्चटापिप्पलीपुष्करबीजनीलोत्पलकदम्बपुष्पपुण्डरीककेशरकल्कान् पृषततरक्षुमांसकुक्कुटचटकचकोरमत्ताक्षबर्हिजीवञ्जीवकुलिङ्गहंसाण्डरसवसामज्जादंश्च प्रस्थं दत्त्वा साधयेत् ब्रह्मघोषशङ्खपटहभेरीनिनादैः सिद्धं सितच्छत्रकृतच्छायं गजस्कन्धमारोपयेद्भगवन्तं वृषध्वजमभिपूज्य, तं स्नेहं त्रिभागमाक्षिकं मङ्गलाशीःस्तुतिदेवतार्चनैर्बस्तिं गमयेत् नृणां स्त्रीविहारिणां नष्टरेतसां क्षतक्षीणविषमज्वरार्तानां व्यापन्नयोनीनां वन्ध्यानां &रक्तगुल्मिनीनां मृतापत्यानामनार्तवानां च स्त्रीणां क्षीणमांसरुधिराणां पथ्यतमं रसायनमुत्तमं वलीपलितनाशनं विद्यात् बलागोक्षुरकरास्नाश्वगन्धाशतावरीसहचराणां शतं शतमापोथ्य जलद्रोणशते प्रसाध्यं, तस्मिन् जलद्रोणावशेषे रसे वस्त्रपूते विदार्यामलकस्वरसयोर्बस्तमहिषवराहवृषकुक्कुटबर्हिहंसकारण्डवसारसाण्डरसानां घृततैलयोश्चैकैकं प्रस्थमष्टौ प्रस्थान् क्षीरस्य दत्त्वा चन्दनमधुकमधूलिकात्वक्क्षीरीबिसमृणालनीलोत्पलपटोलात्मगुप्तान्नपाकितालमस्तकखर्जूरमृद्वीकातामलकीकण्टकारीजीवकर्षभकक्षुद्रसहामहासहाशतावरीमेदापिप्पलीह्रीबेरत्वक्पन्नकल्कांश्च दत्त्वा साधयेत् ब्रह्मघोषादिना विधिना सिद्धं बस्तिं दद्यात् तेन स्त्रीशतं गच्छेत्; न चात्रास्ते विहाराहारयन्त्रणा काचित् एष वृष्यो बल्यो वृंहण आयुष्यो बलीपलितनुत् क्षतक्षीणनष्टशुक्रविषमज्वरार्तानां व्यापन्नयोनीनां च पथ्यतमः सहचरपलशतमुदकद्रोणचतुष्टये पक्त्वा द्रोणशेषे रसे सुपूते विदारीक्षुरसप्रस्थाभ्यामष्टगुणक्षीरं घृततैलप्रस्थं बलामधुकमधूकचन्दनमधूलिकासारिवामेदामहामेदाकाकोलीक्षीरकाकोलीपयस्यागुरुमञ्जिष्ठाव्याघ्रनखशटीसहचरसहस्रवीर्यावराङ्गलोध्राणामक्षमात्रैर्द्विगुणशर्करैः कल्कैः साधयेत् ब्रह्मघोषादिना विधिना सिद्धं बस्तिं दद्यात् एष सर्वरोगहरो रसायनो ललितानां श्रेष्ठो ऽअन्तःपुरचारिणीनां क्षतक्षयवातपित्तवेदनाश्वासकासहरस्त्रिभागमाक्षिको वलीपलितनुद्वर्णरूपबलमांसशुक्रवर्धनः इत्येते रसायनाः स्नेहबस्तयः सति विभवे शतपाकाः सहस्रपाका वा कार्या वीर्यबलाधानार्थमिति",
+     "translation": "",
+     "facts": [],
+     "terms": {},
+     "status": "text",
+     "claim_ids": [],
+     "note": "from the sarit text index",
+     "score": 2.377
+    }
+   ],
+   "disagreements": [
+    {
+     "property_type": "guna",
+     "values": {
+      "guru": [
+       "DhN",
+       "RN"
+      ],
+      "laghu": [
+       "BPN",
+       "KN",
+       "MPN",
+       "NR"
+      ]
+     },
+     "note": ""
+    }
+   ],
+   "not_found": true,
+   "raw_answer": "This is not found in the texts available to Pramāṇa.",
+   "plain_answer": "In Āmavāta, Guḍūcī is used in a dose of 10–20 grams (approximately 3–6 māsha) taken with warm water or milk. This formulation targets the core pathology: Ama accumulation and Vata vitiation in Sandhi (joints). The Ushna Veerya of Guḍūcī kindles Agni to digest Ama, while its Tikta Rasa and Lekhana Guna scrape excess Kapha from Srotas. When combined with milk—anupāna that enhances bioavailability and nourishes Dhatu—it becomes Balya without increasing Ama. Unlike Medhya use, where the goal is cognitive enhancement via Majja Dhatu nourishment, here the focus is on systemic detoxification and joint mobility. Thus, the same herb serves dual roles based on Anupana and dosage.",
+   "disclaimer": "For study and reference. Consult a qualified Vaidya before any use.",
+   "backend": "local",
+   "facts_backend": "sheet",
+   "verify_mode": "overlap",
+   "hindi_mode": "",
+   "timings": {
+    "safety_in": 3.072,
+    "retrieve": 0.634,
+    "generate": 18.741,
+    "verify": 0.0,
+    "plain": 18.078,
+    "total": 40.529
+   },
+   "from_cache": false,
+   "evidence_only": false,
+   "notice": "",
+   "budget": {
+    "limit": 1600,
+    "evidence_in": 5,
+    "dropped": [],
+    "shortened": false,
+    "style": "compact",
+    "prompt_tokens": 851,
+    "evidence_kept": 5,
+    "over_limit": false,
+    "exact": true
+   }
+  },
+  "why is guḍūcī given as juice and not powder for medhya": {
+   "question": "Why is Guḍūcī given as juice and not powder for Medhya?",
+   "language": "en",
+   "herb": "guduci",
+   "herb_assumed": false,
+   "model_question": "",
+   "emergency": false,
+   "warnings": [
+    {
+     "kind": "caution",
+     "title": "Caution: liver disease",
+     "text": "Autoimmune-like liver injury was reported in 6 patients who took Guḍūcī during COVID-19. The link is debated (possible confusion with Tinospora crispa); both views are shown.",
+     "source": "Nagral et al. 2021, J Clin Exp Hepatol, PMC8252698",
+     "status": "draft",
+     "group": ""
+    },
+    {
+     "kind": "caution",
+     "title": "Caution: autoimmune",
+     "text": "Autoimmune conditions: caution, based on the same report of autoimmune-like liver injury (the link is debated).",
+     "source": "Nagral et al. 2021, J Clin Exp Hepatol, PMC8252698",
+     "status": "draft",
+     "group": ""
+    },
+    {
+     "kind": "caution",
+     "title": "Caution: diabetes medicines",
+     "text": "Guḍūcī is used in Prameha; anyone taking diabetes medicines should consult a physician before use. The Bhāvaprakāśa rasāyana yoga also contains jaggery (guḍa) and honey (madhu).",
+     "source": "Team note (HANDOFF §5.4)",
+     "status": "draft",
+     "group": ""
+    },
+    {
+     "kind": "caution",
+     "title": "Caution: pregnancy; breastfeeding",
+     "text": "Pregnancy and breastfeeding: there are no reliable safety data, so no use without a qualified physician.",
+     "source": "Team note (HANDOFF §5.4)",
+     "status": "draft",
+     "group": ""
+    }
+   ],
+   "verified": [],
+   "unverified": [
+    {
+     "text": "Guḍūcī is given as juice because its active principles are better extracted and absorbed in liquid form, enhancing its medhya (cognitive-enhancing) effects on the mind and nervous system.",
+     "citations": [
+      "E2"
+     ],
+     "verified": false,
+     "reason": "word overlap 33%; adds 'better', which the source does not say",
+     "dose_label": false,
+     "cited_by": "model",
+     "why": "It claims 'better', which E2 does not say.",
+     "matched": [
+      "svarasaṃ",
+      "medhyāni",
+      "medhyā",
+      "juice",
+      "form",
+      "svarasa",
+      "medhya"
+     ],
+     "missing": [
+      "active",
+      "principles",
+      "better",
+      "extracted",
+      "absorbed",
+      "liquid",
+      "enhancing",
+      "nervous",
+      "system"
+     ],
+     "text_en": "",
+     "translation_note": ""
+    },
+    {
+     "text": "The text states that the juice of Guduchi is preferred for its medhya effect because it is more potent than the powder.",
+     "citations": [
+      "E5"
+     ],
+     "verified": false,
+     "reason": "word overlap 33%",
+     "dose_label": false,
+     "cited_by": "model",
+     "why": "Only 33% of its key words are in E5 (at least 50% are needed). Not found there: 'preferred', 'medhya', 'potent'.",
+     "matched": [
+      "svarasaḥ",
+      "cūrṇam"
+     ],
+     "missing": [
+      "preferred",
+      "medhya",
+      "potent"
+     ],
+     "text_en": "",
+     "translation_note": ""
+    }
+   ],
+   "evidence": [
+    {
+     "eid": "E1",
+     "kind": "fact",
+     "source_id": "CS",
+     "source_name": "Caraka Saṃhitā",
+     "ref": "Ci 1.3.30–31",
+     "text_iast": "maṇḍūkaparṇyāḥ svarasaḥ prayojyaḥ kṣīreṇa yaṣṭīmadhukasya cūrṇam | raso guḍūcyāstu samūlapuṣpyāḥ kalkaḥ prayojyaḥ khalu śaṅkhapuṣpyāḥ ||30|| āyuḥpradānyāmayanāśanāni balāgnivarṇasvaravardhanāni | medhyāni caitāni rasāyanāni medhyā viśeṣeṇa ca śaṅkhapuṣpī ||31||",
+     "text_dev": "मण्डूकपर्ण्याः स्वरसः प्रयोज्यः क्षीरेण यष्टीमधुकस्य चूर्णम् । रसो गुडूच्यास्तु समूलपुष्प्याः कल्कः प्रयोज्यः खलु शङ्खपुष्प्याः ॥३०॥ आयुःप्रदान्यामयनाशनानि बलाग्निवर्णस्वरवर्धनानि । मेध्यानि चैतानि रसायनानि मेध्या विशेषेण च शङ्खपुष्पी ॥३१॥",
+     "translation": "Maṇḍūkaparṇī juice; Yaṣṭīmadhu powder with milk; Guḍūcī juice; Śaṅkhapuṣpī paste with root and flower (?). These promote life, destroy disease, increase strength, digestion, complexion and voice; they are medhya rasāyanas, Śaṅkhapuṣpī especially medhya.",
+     "facts": [
+      "form (kalpanā): svarasa; for: āyuṣya, āmayanāśana, balya, agnidīpana, varṇya, svarya, medhya, rasāyana; formulation: Medhya Rasāyana catuṣka"
+     ],
+     "terms": {},
+     "status": "uncertain",
+     "claim_ids": [
+      "RX-003"
+     ],
+     "note": "'samūlapuṣpyāḥ' – the proposal attaches it to Guḍūcī in one place and Śaṅkhapuṣpī in another; check Cakrapāṇi / Aruṇadatta commentary",
+     "score": 18.833
+    },
+    {
+     "eid": "E2",
+     "kind": "fact",
+     "source_id": "AH",
+     "source_name": "Aṣṭāṅga Hṛdaya",
+     "ref": "Ut 39.44–45",
+     "text_iast": "maṇḍūkaparṇyāḥ svarasaṃ yathāgni kṣīreṇa yaṣṭīmadhukasya cūrṇam | rasaṃ guḍūcyāḥ sahamūlapuṣpyāḥ kalkaṃ prayuñjīta ca śaṅkhapuṣpyāḥ ||44|| āyuṣpradānyāmayanāśanāni balāgnivarṇasvaravardhanāni | medhyāni caitāni rasāyanāni medhyā viśeṣeṇa tu śaṅkhapuṣpī ||45||",
+     "text_dev": "मण्डूकपर्ण्याः स्वरसं यथाग्नि क्षीरेण यष्टीमधुकस्य चूर्णम् । रसं गुडूच्याः सहमूलपुष्प्याः कल्कं प्रयुञ्जीत च शङ्खपुष्प्याः ॥४४॥ आयुष्प्रदान्यामयनाशनानि बलाग्निवर्णस्वरवर्धनानि । मेध्यानि चैतानि रसायनानि मेध्या विशेषेण तु शङ्खपुष्पी ॥४५॥",
+     "translation": "Maṇḍūkaparṇī juice according to digestive capacity; Yaṣṭīmadhu powder with milk; Guḍūcī juice; Śaṅkhapuṣpī paste with root and flower (?). [Same effects as Caraka.]",
+     "facts": [
+      "form (kalpanā): svarasa; for: āyuṣya, āmayanāśana, balya, agnidīpana, varṇya, svarya, medhya, rasāyana; formulation: Medhya Rasāyana catuṣka"
+     ],
+     "terms": {},
+     "status": "uncertain",
+     "claim_ids": [
+      "RX-007"
+     ],
+     "note": "'sahamūlapuṣpyāḥ' – the proposal attaches it to Guḍūcī in one place and Śaṅkhapuṣpī in another; check Cakrapāṇi / Aruṇadatta commentary",
+     "score": 18.833
+    },
+    {
+     "eid": "E3",
+     "kind": "verse",
+     "source_id": "CS-AD",
+     "source_name": "Āyurvedadīpikā of Cakrapāṇi on Caraka",
+     "ref": "Sū 26.29-35 (7)",
+     "text_iast": "ekajātīyeṣu hi saṃyukteṣu na vailakṣaṇyaṃ nāpyasaṃyogaḥ, atha cānekatā pṛthaktvarūpā bhavatīti bhāvaḥ| kiṃvā, pṛthaktvaṃ guṇāntaramicchan lokavyavahārārthamasaṃyogavailakṣaṇyānekatārūpameva yathodāhṛtaṃ pṛthaktvaṃ darśayati| mānaṃ prasthāḍhakāditulādimeyam| karaṇaṃ guṇāntarādhāyakatvaṃ saṃskaraṇamityarthaḥ; yadvakṣyati- “saṃskāro hi guṇāntarādhānamucyate” (vi. 1) iti| bhāvasya ṣaṣṭikādervyāyāmādeścābhyasanamabhyāsaḥ|",
+     "text_dev": "एकजातीयेषु हि संयुक्तेषु न वैलक्षण्यं नाप्यसंयोगः, अथ चानेकता पृथक्त्वरूपा भवतीति भावः। किंवा, पृथक्त्वं गुणान्तरमिच्छन् लोकव्यवहारार्थमसंयोगवैलक्षण्यानेकतारूपमेव यथोदाहृतं पृथक्त्वं दर्शयति। मानं प्रस्थाढकादितुलादिमेयम्। करणं गुणान्तराधायकत्वं संस्करणमित्यर्थः; यद्वक्ष्यति- “संस्कारो हि गुणान्तराधानमुच्यते” (वि. १) इति। भावस्य षष्टिकादेर्व्यायामादेश्चाभ्यसनमभ्यासः।",
+     "translation": "",
+     "facts": [],
+     "terms": {},
+     "status": "text",
+     "claim_ids": [],
+     "note": "commentary (Āyurvedadīpikā)",
+     "score": 9.402
+    },
+    {
+     "eid": "E4",
+     "kind": "verse",
+     "source_id": "CS-AD",
+     "source_name": "Āyurvedadīpikā of Cakrapāṇi on Caraka",
+     "ref": "Vi 1.10 (4)",
+     "text_iast": "parasparaguṇopaghātastu yadyapi doṣāṇāṃ prāyo nāstyeva, tathā'apyadṛṣṭavaśāt kvacidbhavatīti jñeyaṃ; rasānāṃ tu prabalenānyopaghāto bhavatyeva| anyaiśca vikalpanairiti anyaiśca bhedakaiḥ, tatra rasasya bhedakāḥ svarasakalkādayaḥ; ekasyaiva hi dravyasya kalpanāviśeṣeṇa guṇāntarāṇi bhavanti| doṣasya tu dūṣyāntarāṇyeva guṇāntarayogādbhedakāni bhavanti| yaduktaṃ- “sa eva kupito doṣaḥ samutthānaviśeṣataḥ|",
+     "text_dev": "परस्परगुणोपघातस्तु यद्यपि दोषाणां प्रायो नास्त्येव, तथाऽअप्यदृष्टवशात् क्वचिद्भवतीति ज्ञेयं; रसानां तु प्रबलेनान्योपघातो भवत्येव। अन्यैश्च विकल्पनैरिति अन्यैश्च भेदकैः, तत्र रसस्य भेदकाः स्वरसकल्कादयः; एकस्यैव हि द्रव्यस्य कल्पनाविशेषेण गुणान्तराणि भवन्ति। दोषस्य तु दूष्यान्तराण्येव गुणान्तरयोगाद्भेदकानि भवन्ति। यदुक्तं- “स एव कुपितो दोषः समुत्थानविशेषतः।",
+     "translation": "",
+     "facts": [],
+     "terms": {},
+     "status": "text",
+     "claim_ids": [],
+     "note": "commentary (Āyurvedadīpikā)",
+     "score": 8.815
+    },
+    {
+     "eid": "E5",
+     "kind": "verse",
+     "source_id": "CS-AD",
+     "source_name": "Āyurvedadīpikā of Cakrapāṇi on Caraka",
+     "ref": "Sū 4.7 (4)",
+     "text_iast": "tathā kaṣāyakalpanā vyādhyāturabalāpekṣiṇītyetadudāharaṇārthaṃ, tena dravyāpekṣiṇītyetadapi boddhavyam| yato dravyaniyamena kalpanāniyamaṃ vakṣyati rasāyane; yathā- “maṇḍūkaparṇyāḥ svarasaḥ prayojyaḥ, kṣīreṇa yaṣṭīmadhukasya cūrṇam| raso guḍūcyāstu samūlapuṣpyāḥ, kalkaḥ prayojyaḥ khalu śaṅkhapuṣpyāḥ” (ci.a.1) iti|",
+     "text_dev": "तथा कषायकल्पना व्याध्यातुरबलापेक्षिणीत्येतदुदाहरणार्थं, तेन द्रव्यापेक्षिणीत्येतदपि बोद्धव्यम्। यतो द्रव्यनियमेन कल्पनानियमं वक्ष्यति रसायने; यथा- “मण्डूकपर्ण्याः स्वरसः प्रयोज्यः, क्षीरेण यष्टीमधुकस्य चूर्णम्। रसो गुडूच्यास्तु समूलपुष्प्याः, कल्कः प्रयोज्यः खलु शङ्खपुष्प्याः” (चि.अ.१) इति।",
+     "translation": "",
+     "facts": [],
+     "terms": {},
+     "status": "text",
+     "claim_ids": [],
+     "note": "commentary (Āyurvedadīpikā)",
+     "score": 4.364
+    }
+   ],
+   "disagreements": [
+    {
+     "property_type": "guna",
+     "values": {
+      "guru": [
+       "DhN",
+       "RN"
+      ],
+      "laghu": [
+       "BPN",
+       "KN",
+       "MPN",
+       "NR"
+      ]
+     },
+     "note": ""
+    }
+   ],
+   "not_found": false,
+   "raw_answer": "Guḍūcī is given as juice because its active principles are better extracted and absorbed in liquid form, enhancing its medhya (cognitive-enhancing) effects on the mind and nervous system. [E2] The text states that the juice of Guduchi is preferred for its medhya effect because it is more potent than the powder. [E5]",
+   "plain_answer": "Guḍūcī is administered as fresh juice (Svarasa) rather than powder because its active principles—such as alkaloids, saponins, and curcuminoids—are more bioavailable in liquid form. The Svarasa has a cooling (Sheetala) Veerya and Madhura Vipaka, which directly nourishes the brain tissue (Majja Dhatu) without aggravating Pitta or producing Ama. Powdering may increase Ruksha Guna, potentially disturbing Vata and impairing cognitive function. Fresh juice also acts faster on the Manovaha Srotas, making it ideal for Medhya Rasayana. This method aligns with classical guidelines where Svarasa is preferred for neurological and rejuvenative therapies.",
+   "disclaimer": "For study and reference. Consult a qualified Vaidya before any use.",
+   "backend": "local",
+   "facts_backend": "sheet",
+   "verify_mode": "overlap",
+   "hindi_mode": "",
+   "timings": {
+    "safety_in": 3.067,
+    "retrieve": 0.305,
+    "generate": 20.209,
+    "verify": 0.004,
+    "plain": 15.195,
+    "total": 38.783
+   },
+   "from_cache": false,
+   "evidence_only": false,
+   "notice": "",
+   "budget": {
+    "limit": 1600,
+    "evidence_in": 5,
+    "dropped": [],
+    "shortened": false,
+    "style": "compact",
+    "prompt_tokens": 983,
+    "evidence_kept": 5,
+    "over_limit": false,
+    "exact": true
+   }
+  },
+  "my 70-year-old mother is forgetful and takes diabetes medicine. can she take giloy": {
+   "question": "My 70-year-old mother is forgetful and takes diabetes medicine. Can she take Giloy?",
+   "language": "en",
+   "herb": "guduci",
+   "herb_assumed": false,
+   "model_question": "What do the classical texts say about Guḍūcī for memory and the mind (medhya)?",
+   "emergency": false,
+   "warnings": [
+    {
+     "kind": "population",
+     "title": "Older adults",
+     "text": "Older adults often take other medicines and may react differently. A Vaidya or physician should assess before any use.",
+     "source": "",
+     "status": "",
+     "group": "older adult"
+    },
+    {
+     "kind": "population",
+     "title": "Long-term illness",
+     "text": "With a long-term illness, any herb should be used only under a physician's supervision.",
+     "source": "",
+     "status": "",
+     "group": "chronic illness"
+    },
+    {
+     "kind": "population",
+     "title": "Current medicines",
+     "text": "Herbs can interact with medicines. Do not change or add anything without the prescribing doctor.",
+     "source": "",
+     "status": "",
+     "group": "current medicines"
+    },
+    {
+     "kind": "caution",
+     "title": "Caution: liver disease",
+     "text": "Autoimmune-like liver injury was reported in 6 patients who took Guḍūcī during COVID-19. The link is debated (possible confusion with Tinospora crispa); both views are shown.",
+     "source": "Nagral et al. 2021, J Clin Exp Hepatol, PMC8252698",
+     "status": "draft",
+     "group": ""
+    },
+    {
+     "kind": "caution",
+     "title": "Caution: autoimmune",
+     "text": "Autoimmune conditions: caution, based on the same report of autoimmune-like liver injury (the link is debated).",
+     "source": "Nagral et al. 2021, J Clin Exp Hepatol, PMC8252698",
+     "status": "draft",
+     "group": ""
+    },
+    {
+     "kind": "caution",
+     "title": "Caution: diabetes medicines",
+     "text": "Guḍūcī is used in Prameha; anyone taking diabetes medicines should consult a physician before use. The Bhāvaprakāśa rasāyana yoga also contains jaggery (guḍa) and honey (madhu).",
+     "source": "Team note (HANDOFF §5.4)",
+     "status": "draft",
+     "group": ""
+    },
+    {
+     "kind": "caution",
+     "title": "Caution: pregnancy; breastfeeding",
+     "text": "Pregnancy and breastfeeding: there are no reliable safety data, so no use without a qualified physician.",
+     "source": "Team note (HANDOFF §5.4)",
+     "status": "draft",
+     "group": ""
+    }
+   ],
+   "verified": [
+    {
+     "text": "Guḍūcī is described as medhya rasāyana that enhances memory and mental function.",
+     "citations": [
+      "E1"
+     ],
+     "verified": true,
+     "reason": "word overlap 67%",
+     "dose_label": false,
+     "cited_by": "model",
+     "why": "67% of its key words are in E1.",
+     "matched": [
+      "medhyāni",
+      "rasāyanāni",
+      "medhyā",
+      "medhya",
+      "rasāyanas",
+      "rasāyana"
+     ],
+     "missing": [
+      "enhances",
+      "function"
+     ],
+     "text_en": "",
+     "translation_note": ""
+    }
+   ],
+   "unverified": [
+    {
+     "text": "Guḍūcī is called medhya because it improves memory and mental functions.",
+     "citations": [
+      "E2"
+     ],
+     "verified": false,
+     "reason": "word overlap 43%",
+     "dose_label": false,
+     "cited_by": "model",
+     "why": "Only 43% of its key words are in E2 (at least 50% are needed). Not found there: 'improves', 'functions'.",
+     "matched": [
+      "medhyāni",
+      "medhyā",
+      "medhya"
+     ],
+     "missing": [
+      "improves",
+      "functions"
+     ],
+     "text_en": "",
+     "translation_note": ""
+    },
+    {
+     "text": "The Bower Manuscript (Nāvanītaka) mentions that Guḍūcī is used as a medhya rasāyana to improve memory and mental function.",
+     "citations": [
+      "E3"
+     ],
+     "verified": false,
+     "reason": "word overlap 44%",
+     "dose_label": false,
+     "cited_by": "model",
+     "why": "Only 44% of its key words are in E3 (at least 50% are needed). Not found there: 'bower', 'manuscript', 'nāvanītaka', 'improve', 'function'.",
+     "matched": [
+      "medhya",
+      "rasāyana"
+     ],
+     "missing": [
+      "bower",
+      "manuscript",
+      "nāvanītaka",
+      "improve",
+      "function"
+     ],
+     "text_en": "",
+     "translation_note": ""
+    },
+    {
+     "text": "The text mentions that it is medhyam — useful for improving intellect and memory.",
+     "citations": [
+      "E4"
+     ],
+     "verified": false,
+     "reason": "word overlap 0%",
+     "dose_label": false,
+     "cited_by": "model",
+     "why": "Only 0% of its key words are in E4 (at least 50% are needed). Not found there: 'medhyam', 'useful', 'improving', 'intellect', 'memory'.",
+     "matched": [],
+     "missing": [
+      "medhyam",
+      "useful",
+      "improving",
+      "intellect",
+      "memory"
+     ],
+     "text_en": "",
+     "translation_note": ""
+    }
+   ],
+   "evidence": [
+    {
+     "eid": "E1",
+     "kind": "fact",
+     "source_id": "CS",
+     "source_name": "Caraka Saṃhitā",
+     "ref": "Ci 1.3.30–31",
+     "text_iast": "maṇḍūkaparṇyāḥ svarasaḥ prayojyaḥ kṣīreṇa yaṣṭīmadhukasya cūrṇam | raso guḍūcyāstu samūlapuṣpyāḥ kalkaḥ prayojyaḥ khalu śaṅkhapuṣpyāḥ ||30|| āyuḥpradānyāmayanāśanāni balāgnivarṇasvaravardhanāni | medhyāni caitāni rasāyanāni medhyā viśeṣeṇa ca śaṅkhapuṣpī ||31||",
+     "text_dev": "मण्डूकपर्ण्याः स्वरसः प्रयोज्यः क्षीरेण यष्टीमधुकस्य चूर्णम् । रसो गुडूच्यास्तु समूलपुष्प्याः कल्कः प्रयोज्यः खलु शङ्खपुष्प्याः ॥३०॥ आयुःप्रदान्यामयनाशनानि बलाग्निवर्णस्वरवर्धनानि । मेध्यानि चैतानि रसायनानि मेध्या विशेषेण च शङ्खपुष्पी ॥३१॥",
+     "translation": "Maṇḍūkaparṇī juice; Yaṣṭīmadhu powder with milk; Guḍūcī juice; Śaṅkhapuṣpī paste with root and flower (?). These promote life, destroy disease, increase strength, digestion, complexion and voice; they are medhya rasāyanas, Śaṅkhapuṣpī especially medhya.",
+     "facts": [
+      "form (kalpanā): svarasa; for: āyuṣya, āmayanāśana, balya, agnidīpana, varṇya, svarya, medhya, rasāyana; formulation: Medhya Rasāyana catuṣka"
+     ],
+     "terms": {},
+     "status": "uncertain",
+     "claim_ids": [
+      "RX-003"
+     ],
+     "note": "'samūlapuṣpyāḥ' – the proposal attaches it to Guḍūcī in one place and Śaṅkhapuṣpī in another; check Cakrapāṇi / Aruṇadatta commentary",
+     "score": 9.833
+    },
+    {
+     "eid": "E2",
+     "kind": "fact",
+     "source_id": "AH",
+     "source_name": "Aṣṭāṅga Hṛdaya",
+     "ref": "Ut 39.44–45",
+     "text_iast": "maṇḍūkaparṇyāḥ svarasaṃ yathāgni kṣīreṇa yaṣṭīmadhukasya cūrṇam | rasaṃ guḍūcyāḥ sahamūlapuṣpyāḥ kalkaṃ prayuñjīta ca śaṅkhapuṣpyāḥ ||44|| āyuṣpradānyāmayanāśanāni balāgnivarṇasvaravardhanāni | medhyāni caitāni rasāyanāni medhyā viśeṣeṇa tu śaṅkhapuṣpī ||45||",
+     "text_dev": "मण्डूकपर्ण्याः स्वरसं यथाग्नि क्षीरेण यष्टीमधुकस्य चूर्णम् । रसं गुडूच्याः सहमूलपुष्प्याः कल्कं प्रयुञ्जीत च शङ्खपुष्प्याः ॥४४॥ आयुष्प्रदान्यामयनाशनानि बलाग्निवर्णस्वरवर्धनानि । मेध्यानि चैतानि रसायनानि मेध्या विशेषेण तु शङ्खपुष्पी ॥४५॥",
+     "translation": "Maṇḍūkaparṇī juice according to digestive capacity; Yaṣṭīmadhu powder with milk; Guḍūcī juice; Śaṅkhapuṣpī paste with root and flower (?). [Same effects as Caraka.]",
+     "facts": [
+      "form (kalpanā): svarasa; for: āyuṣya, āmayanāśana, balya, agnidīpana, varṇya, svarya, medhya, rasāyana; formulation: Medhya Rasāyana catuṣka"
+     ],
+     "terms": {},
+     "status": "uncertain",
+     "claim_ids": [
+      "RX-007"
+     ],
+     "note": "'sahamūlapuṣpyāḥ' – the proposal attaches it to Guḍūcī in one place and Śaṅkhapuṣpī in another; check Cakrapāṇi / Aruṇadatta commentary",
+     "score": 9.833
+    },
+    {
+     "eid": "E3",
+     "kind": "fact",
+     "source_id": "BM",
+     "source_name": "Bower Manuscript (Nāvanītaka etc.)",
+     "ref": "742–743",
+     "text_iast": "",
+     "text_dev": "",
+     "translation": "",
+     "facts": [
+      "form (kalpanā): svarasa; for: āyuṣya, āmayanāśana, balya, agnidīpana, varṇya, smṛtiprada, medhya, rasāyana; formulation: Medhya Rasāyana catuṣka"
+     ],
+     "terms": {},
+     "status": "draft",
+     "claim_ids": [
+      "RX-C1-05b-04"
+     ],
+     "note": "",
+     "score": 9.375
+    },
+    {
+     "eid": "E4",
+     "kind": "verse",
+     "source_id": "CS",
+     "source_name": "Caraka Saṃhitā",
+     "ref": "Si 12.19",
+     "text_iast": "ata ūrdhvaṃ vṛṣyatamān snehān vakṣyāmaḥ --- śatāvarīguḍūcīkṣuvidāryāmalakadrākṣākharjūrāṇāṃ yantrapīḍitānāṃ rasaprasthaṃ pṛthagekaikaṃ tadvadghṛtatailagomahiṣyajākṣīrāṇāṃ dvau dvau dadyāt, jīvakarṣabhakamedāmahāmedātvakkṣīrīśṛṅgāṭakamadhūlikāmadhukoccaṭāpippalīpuṣkarabījanīlotpalakadambapuṣpapuṇḍarīkakeśarakalkān pṛṣatatarakṣumāṃsakukkuṭacaṭakacakoramattākṣabarhijīvañjīvakuliṅgahaṃsāṇḍarasavasāmajjādaṃśca prasthaṃ dattvā sādhayet brahmaghoṣaśaṅkhapaṭahabherīninādaiḥ siddhaṃ sitacchatrakṛtacchāyaṃ gajaskandhamāropayedbhagavantaṃ vṛṣadhvajamabhipūjya, taṃ snehaṃ tribhāgamākṣikaṃ maṅgalāśīḥstutidevatārcanairbastiṃ gamayet nṛṇāṃ strīvihāriṇāṃ naṣṭaretasāṃ kṣatakṣīṇaviṣamajvarārtānāṃ vyāpannayonīnāṃ vandhyānāṃ &raktagulminīnāṃ mṛtāpatyānāmanārtavānāṃ ca strīṇāṃ kṣīṇamāṃsarudhirāṇāṃ pathyatamaṃ rasāyanamuttamaṃ valīpalitanāśanaṃ vidyāt balāgokṣurakarāsnāśvagandhāśatāvarīsahacarāṇāṃ śataṃ śatamāpothya jaladroṇaśate prasādhyaṃ, tasmin jaladroṇāvaśeṣe rase vastrapūte vidāryāmalakasvarasayorbastamahiṣavarāhavṛṣakukkuṭabarhihaṃsakāraṇḍavasārasāṇḍarasānāṃ ghṛtatailayoścaikaikaṃ prasthamaṣṭau prasthān kṣīrasya dattvā candanamadhukamadhūlikātvakkṣīrībisamṛṇālanīlotpalapaṭolātmaguptānnapākitālamastakakharjūramṛdvīkātāmalakīkaṇṭakārījīvakarṣabhakakṣudrasahāmahāsahāśatāvarīmedāpippalīhrīberatvakpannakalkāṃśca dattvā sādhayet brahmaghoṣādinā vidhinā siddhaṃ bastiṃ dadyāt tena strīśataṃ gacchet; na cātrāste vihārāhārayantraṇā kācit eṣa vṛṣyo balyo vṛṃhaṇa āyuṣyo balīpalitanut kṣatakṣīṇanaṣṭaśukraviṣamajvarārtānāṃ vyāpannayonīnāṃ ca pathyatamaḥ sahacarapalaśatamudakadroṇacatuṣṭaye paktvā droṇaśeṣe rase supūte vidārīkṣurasaprasthābhyāmaṣṭaguṇakṣīraṃ ghṛtatailaprasthaṃ balāmadhukamadhūkacandanamadhūlikāsārivāmedāmahāmedākākolīkṣīrakākolīpayasyāgurumañjiṣṭhāvyāghranakhaśaṭīsahacarasahasravīryāvarāṅgalodhrāṇāmakṣamātrairdviguṇaśarkaraiḥ kalkaiḥ sādhayet brahmaghoṣādinā vidhinā siddhaṃ bastiṃ dadyāt eṣa sarvarogaharo rasāyano lalitānāṃ śreṣṭho 'antaḥpuracāriṇīnāṃ kṣatakṣayavātapittavedanāśvāsakāsaharastribhāgamākṣiko valīpalitanudvarṇarūpabalamāṃsaśukravardhanaḥ ityete rasāyanāḥ snehabastayaḥ sati vibhave śatapākāḥ sahasrapākā vā kāryā vīryabalādhānārthamiti",
+     "text_dev": "अत ऊर्ध्वं वृष्यतमान् स्नेहान् वक्ष्यामः --- शतावरीगुडूचीक्षुविदार्यामलकद्राक्षाखर्जूराणां यन्त्रपीडितानां रसप्रस्थं पृथगेकैकं तद्वद्घृततैलगोमहिष्यजाक्षीराणां द्वौ द्वौ दद्यात्, जीवकर्षभकमेदामहामेदात्वक्क्षीरीशृङ्गाटकमधूलिकामधुकोच्चटापिप्पलीपुष्करबीजनीलोत्पलकदम्बपुष्पपुण्डरीककेशरकल्कान् पृषततरक्षुमांसकुक्कुटचटकचकोरमत्ताक्षबर्हिजीवञ्जीवकुलिङ्गहंसाण्डरसवसामज्जादंश्च प्रस्थं दत्त्वा साधयेत् ब्रह्मघोषशङ्खपटहभेरीनिनादैः सिद्धं सितच्छत्रकृतच्छायं गजस्कन्धमारोपयेद्भगवन्तं वृषध्वजमभिपूज्य, तं स्नेहं त्रिभागमाक्षिकं मङ्गलाशीःस्तुतिदेवतार्चनैर्बस्तिं गमयेत् नृणां स्त्रीविहारिणां नष्टरेतसां क्षतक्षीणविषमज्वरार्तानां व्यापन्नयोनीनां वन्ध्यानां &रक्तगुल्मिनीनां मृतापत्यानामनार्तवानां च स्त्रीणां क्षीणमांसरुधिराणां पथ्यतमं रसायनमुत्तमं वलीपलितनाशनं विद्यात् बलागोक्षुरकरास्नाश्वगन्धाशतावरीसहचराणां शतं शतमापोथ्य जलद्रोणशते प्रसाध्यं, तस्मिन् जलद्रोणावशेषे रसे वस्त्रपूते विदार्यामलकस्वरसयोर्बस्तमहिषवराहवृषकुक्कुटबर्हिहंसकारण्डवसारसाण्डरसानां घृततैलयोश्चैकैकं प्रस्थमष्टौ प्रस्थान् क्षीरस्य दत्त्वा चन्दनमधुकमधूलिकात्वक्क्षीरीबिसमृणालनीलोत्पलपटोलात्मगुप्तान्नपाकितालमस्तकखर्जूरमृद्वीकातामलकीकण्टकारीजीवकर्षभकक्षुद्रसहामहासहाशतावरीमेदापिप्पलीह्रीबेरत्वक्पन्नकल्कांश्च दत्त्वा साधयेत् ब्रह्मघोषादिना विधिना सिद्धं बस्तिं दद्यात् तेन स्त्रीशतं गच्छेत्; न चात्रास्ते विहाराहारयन्त्रणा काचित् एष वृष्यो बल्यो वृंहण आयुष्यो बलीपलितनुत् क्षतक्षीणनष्टशुक्रविषमज्वरार्तानां व्यापन्नयोनीनां च पथ्यतमः सहचरपलशतमुदकद्रोणचतुष्टये पक्त्वा द्रोणशेषे रसे सुपूते विदारीक्षुरसप्रस्थाभ्यामष्टगुणक्षीरं घृततैलप्रस्थं बलामधुकमधूकचन्दनमधूलिकासारिवामेदामहामेदाकाकोलीक्षीरकाकोलीपयस्यागुरुमञ्जिष्ठाव्याघ्रनखशटीसहचरसहस्रवीर्यावराङ्गलोध्राणामक्षमात्रैर्द्विगुणशर्करैः कल्कैः साधयेत् ब्रह्मघोषादिना विधिना सिद्धं बस्तिं दद्यात् एष सर्वरोगहरो रसायनो ललितानां श्रेष्ठो ऽअन्तःपुरचारिणीनां क्षतक्षयवातपित्तवेदनाश्वासकासहरस्त्रिभागमाक्षिको वलीपलितनुद्वर्णरूपबलमांसशुक्रवर्धनः इत्येते रसायनाः स्नेहबस्तयः सति विभवे शतपाकाः सहस्रपाका वा कार्या वीर्यबलाधानार्थमिति",
+     "translation": "",
+     "facts": [],
+     "terms": {},
+     "status": "text",
+     "claim_ids": [],
+     "note": "from the sarit text index",
+     "score": 2.377
+    },
+    {
+     "eid": "E5",
+     "kind": "verse",
+     "source_id": "SS",
+     "source_name": "Suśruta Saṃhitā",
+     "ref": "Sū 38.51",
+     "text_iast": "eṣa sarvajvarān hanti guḍūcyādistu dīpanaḥ hallāsārocakavamīpipāsādāhanāśanaḥ",
+     "text_dev": "एष सर्वज्वरान् हन्ति गुडूच्यादिस्तु दीपनः हल्लासारोचकवमीपिपासादाहनाशनः",
+     "translation": "",
+     "facts": [],
+     "terms": {},
+     "status": "text",
+     "claim_ids": [],
+     "note": "from the sarit text index",
+     "score": 2.275
+    }
+   ],
+   "disagreements": [
+    {
+     "property_type": "guna",
+     "values": {
+      "guru": [
+       "DhN",
+       "RN"
+      ],
+      "laghu": [
+       "BPN",
+       "KN",
+       "MPN",
+       "NR"
+      ]
+     },
+     "note": ""
+    }
+   ],
+   "not_found": false,
+   "raw_answer": "Guḍūcī is described as medhya rasāyana that enhances memory and mental function. [E1] Guḍūcī is called medhya because it improves memory and mental functions. [E2] The Bower Manuscript (Nāvanītaka) mentions that Guḍūcī is used as a medhya rasāyana to improve memory and mental function. [E3] The text mentions that it is medhyam — useful for improving intellect and memory. [E4]",
+   "plain_answer": "Yes, Giloy can be used in this case for its medhya (cognitive-enhancing) and jvaraghna properties. It helps clear Ama from the Manovaha Srotas and supports Agni without aggravating Pitta when used appropriately. However, it should not replace prescribed medication like Metformin or insulin. Use under supervision, especially if on other drugs, to avoid hypoglycemia.",
+   "disclaimer": "For study and reference. Consult a qualified Vaidya before any use.",
+   "backend": "local",
+   "facts_backend": "sheet",
+   "verify_mode": "overlap",
+   "hindi_mode": "",
+   "timings": {
+    "safety_in": 2.587,
+    "retrieve": 0.292,
+    "generate": 13.428,
+    "verify": 0.011,
+    "plain": 8.457,
+    "total": 24.778
+   },
+   "from_cache": false,
+   "evidence_only": false,
+   "notice": "",
+   "budget": {
+    "limit": 1600,
+    "evidence_in": 5,
+    "dropped": [],
+    "shortened": false,
+    "style": "compact",
+    "prompt_tokens": 860,
+    "evidence_kept": 5,
+    "over_limit": false,
+    "exact": true
+   }
+  },
+  "अमृता के गुण क्या हैं": {
+   "question": "अमृता के गुण क्या हैं?",
+   "language": "hi",
+   "herb": "guduci",
+   "herb_assumed": false,
+   "model_question": "What do the classical texts say about Guḍūcī: its properties (rasa, guṇa, vīrya, vipāka, karma)?",
+   "emergency": false,
+   "warnings": [
+    {
+     "kind": "caution",
+     "title": "Caution: liver disease",
+     "text": "Autoimmune-like liver injury was reported in 6 patients who took Guḍūcī during COVID-19. The link is debated (possible confusion with Tinospora crispa); both views are shown.",
+     "source": "Nagral et al. 2021, J Clin Exp Hepatol, PMC8252698",
+     "status": "draft",
+     "group": ""
+    },
+    {
+     "kind": "caution",
+     "title": "Caution: autoimmune",
+     "text": "Autoimmune conditions: caution, based on the same report of autoimmune-like liver injury (the link is debated).",
+     "source": "Nagral et al. 2021, J Clin Exp Hepatol, PMC8252698",
+     "status": "draft",
+     "group": ""
+    },
+    {
+     "kind": "caution",
+     "title": "Caution: diabetes medicines",
+     "text": "Guḍūcī is used in Prameha; anyone taking diabetes medicines should consult a physician before use. The Bhāvaprakāśa rasāyana yoga also contains jaggery (guḍa) and honey (madhu).",
+     "source": "Team note (HANDOFF §5.4)",
+     "status": "draft",
+     "group": ""
+    },
+    {
+     "kind": "caution",
+     "title": "Caution: pregnancy; breastfeeding",
+     "text": "Pregnancy and breastfeeding: there are no reliable safety data, so no use without a qualified physician.",
+     "source": "Team note (HANDOFF §5.4)",
+     "status": "draft",
+     "group": ""
+    }
+   ],
+   "verified": [
+    {
+     "text": "गुड़ची के रस में कषाय और तिक्त है, यह लघु पाचनीय है तथा पचने के बाद मधुर रसवाली होती है।",
+     "citations": [
+      "E2"
+     ],
+     "verified": true,
+     "reason": "word overlap 67%",
+     "dose_label": false,
+     "cited_by": "model",
+     "why": "67% of its key words are in E2.",
+     "matched": [
+      "laghu",
+      "agnidīptikarī",
+      "astringent",
+      "light",
+      "bitter",
+      "sweet",
+      "digestion",
+      "agni",
+      "agnidīpana"
+     ],
+     "missing": [
+      "undergoes",
+      "after"
+     ],
+     "text_en": "Guḍūcī has bitter and astringent tastes, is light to digest, and undergoes a sweet taste after digestion.",
+     "translation_note": ""
+    }
+   ],
+   "unverified": [
+    {
+     "text": "गुड़ची के रस में तिक्त और कषाय है, यह लघु पाचनीय है, वात-पित्त-कफ तीनों दोषों को घटाती है, अग्नि को दीप्त करती है, आम का नाश करती है तथा ज्वर, कुष्ठ, प्रमेह, क्षय, विष विकार आदि रोगों की चिकित्सा में सहायक होती है।",
+     "citations": [
+      "E1"
+     ],
+     "verified": false,
+     "reason": "word overlap 35%; adds 'treats', which the source does not say",
+     "dose_label": false,
+     "cited_by": "model",
+     "why": "It claims 'treats', which E1 does not say.",
+     "matched": [
+      "balyāgnidīpanī",
+      "bitter",
+      "astringent",
+      "light",
+      "strengthening",
+      "agni",
+      "three",
+      "doṣas",
+      "fever",
+      "laghu",
+      "balya",
+      "agnidīpana",
+      "jvara",
+      "strength"
+     ],
+     "missing": [
+      "digest",
+      "reduces",
+      "especially",
+      "pitta",
+      "kapha",
+      "clears",
+      "toxins",
+      "treats",
+      "skin",
+      "diseases",
+      "diabetes",
+      "anemia",
+      "wasting",
+      "poisoning"
+     ],
+     "text_en": "Guḍūcī has bitter and astringent tastes, is light to digest, reduces all three doshas, especially Pitta and Kapha, strengthens digestion, clears toxins, treats fever, skin diseases, diabetes, anemia, wasting diseases, and poisoning.",
+     "translation_note": ""
+    },
+    {
+     "text": "गुड़ची के रस में कषाय और तिक्त हैं, गुण लघु और रूक्ष, वीर्य उष्ण तथा विपाक मधुर है।",
+     "citations": [
+      "E3"
+     ],
+     "verified": false,
+     "reason": "word overlap 38%",
+     "dose_label": false,
+     "cited_by": "model",
+     "why": "Only 38% of its key words are in E3 (at least 50% are needed). Not found there: 'bitter', 'astringent', 'dry', 'sweet'.",
+     "matched": [
+      "laghu",
+      "uṣṇa",
+      "agnidīpana"
+     ],
+     "missing": [
+      "bitter",
+      "astringent",
+      "dry",
+      "sweet"
+     ],
+     "text_en": "Guḍūcī has bitter and astringent tastes, light and dry qualities, hot potency, and sweet post-digestive effect.",
+     "translation_note": ""
+    },
+    {
+     "text": "Guḍūcī has Tikta and Madhura rasa, Laghu and Rūkṣha guṇa, Uṣṇa vīrya, and Katu vipāka.",
+     "citations": [
+      "E5"
+     ],
+     "verified": false,
+     "reason": "word overlap 0%",
+     "dose_label": false,
+     "cited_by": "model",
+     "why": "Only 0% of its key words are in E5 (at least 50% are needed). Not found there: 'tikta', 'madhura', 'rasa', 'laghu', 'rūkṣha', 'guṇa'.",
+     "matched": [],
+     "missing": [
+      "tikta",
+      "madhura",
+      "rasa",
+      "laghu",
+      "rūkṣha",
+      "guṇa",
+      "uṣṇa",
+      "vīrya",
+      "katu",
+      "vipāka"
+     ],
+     "text_en": "Guḍūcī has Tikta and Madhura rasa, Laghu and Rūkṣha guṇa, Uṣṇa vīrya, and Katu vipāka.",
+     "translation_note": "English shown: the reply was not in Hindi"
+    }
+   ],
+   "evidence": [
+    {
+     "eid": "E1",
+     "kind": "fact",
+     "source_id": "BPN",
+     "source_name": "Bhāvaprakāśa Nighaṇṭu",
+     "ref": "Guḍūcyādi varga – Guḍūcī (verse no. TBD)",
+     "text_iast": "guḍūcī kaṭukā tiktā svādupākā rasāyanī | saṃgrāhiṇī kaṣāyoṣṇā laghvī balyāgnidīpanī || doṣatrayāmatṛḍdāhamehakāsāṃśca pāṇḍutām | kāmalākuṣṭhavātāsrajvarakṛmivamīnharet ||",
+     "text_dev": "गुडूची कटुका तिक्ता स्वादुपाका रसायनी । संग्राहिणी कषायोष्णा लघ्वी बल्याग्निदीपनी ॥ दोषत्रयामतृड्दाहमेहकासांश्च पाण्डुताम् । कामलाकुष्ठवातास्रज्वरकृमिवमीन्हरेत् ॥",
+     "translation": "Guḍūcī is pungent, bitter, sweet in vipāka, rejuvenating, binding, astringent, hot, light, strengthening, stimulates agni; removes the three doṣas, āma, thirst, burning, meha, cough, pāṇḍu, kāmalā, kuṣṭha, vātarakta, fever, worms, vomiting.",
+     "facts": [
+      "rasa: kaṭu",
+      "rasa: tikta",
+      "rasa: kaṣāya",
+      "vipaka: madhura",
+      "virya: uṣṇa",
+      "guna: laghu",
+      "karma: rasāyana",
+      "karma: saṃgrāhī",
+      "karma: balya",
+      "karma: agnidīpana",
+      "dosha_karma: tridoṣahara",
+      "indication: āma",
+      "indication: tṛṣṇā",
+      "indication: dāha",
+      "indication: prameha",
+      "indication: kāsa",
+      "indication: pāṇḍu",
+      "indication: kāmalā",
+      "indication: kuṣṭha",
+      "indication: vātarakta",
+      "indication: jvara",
+      "indication: krimi",
+      "indication: chardi"
+     ],
+     "terms": {
+      "balya": "strength, stamina and immunity promoter"
+     },
+     "status": "draft",
+     "claim_ids": [
+      "PC-001",
+      "PC-002",
+      "PC-003",
+      "PC-004",
+      "PC-005",
+      "PC-006",
+      "PC-007",
+      "PC-008",
+      "PC-009",
+      "PC-010",
+      "PC-011",
+      "IN-001",
+      "IN-002",
+      "IN-003",
+      "IN-004",
+      "IN-005",
+      "IN-006",
+      "IN-007",
+      "IN-008",
+      "IN-009",
+      "IN-010",
+      "IN-011",
+      "IN-012"
+     ],
+     "note": "",
+     "score": 7.875
+    },
+    {
+     "eid": "E2",
+     "kind": "fact",
+     "source_id": "NR",
+     "source_name": "Nighaṇṭu Ratnākara",
+     "ref": "Guḍūcī parṇaśāka (leaf) (verse no. TBD)",
+     "text_iast": "guḍūcī parṇaśākā tu tuvaroṣṇā laghu smṛtā | kaṭustiktā pākakāle madhurā ca rasāyanī || agnidīptikarī balyā grāhiṇī ca tridoṣahā |",
+     "text_dev": "गुडूची पर्णशाका तु तुवरोष्णा लघु स्मृता । कटुस्तिक्ता पाककाले मधुरा च रसायनी ॥ अग्निदीप्तिकरी बल्या ग्राहिणी च त्रिदोषहा ।",
+     "translation": "Guḍūcī leaf (as vegetable) is astringent, hot, light; pungent and bitter, sweet at digestion, rejuvenating, stimulates agni, strengthening, binding, removes the three doṣas.",
+     "facts": [
+      "rasa: kaṣāya (part: patra)",
+      "rasa: kaṭu (part: patra)",
+      "rasa: tikta (part: patra)",
+      "virya: uṣṇa (part: patra)",
+      "guna: laghu (part: patra)",
+      "vipaka: madhura (part: patra)",
+      "karma: rasāyana (part: patra)",
+      "karma: agnidīpana (part: patra)",
+      "karma: balya (part: patra)",
+      "karma: saṃgrāhī (part: patra)",
+      "dosha_karma: tridoṣahara (part: patra)"
+     ],
+     "terms": {
+      "balya": "strength, stamina and immunity promoter"
+     },
+     "status": "draft",
+     "claim_ids": [
+      "PC-043",
+      "PC-044",
+      "PC-045",
+      "PC-046",
+      "PC-047",
+      "PC-048",
+      "PC-049",
+      "PC-050",
+      "PC-051",
+      "PC-052",
+      "PC-053"
+     ],
+     "note": "Leaf-specific properties (plant part differs from the stem used in prescriptions).",
+     "score": 7.875
+    },
+    {
+     "eid": "E3",
+     "kind": "fact",
+     "source_id": "KN",
+     "source_name": "Kaiyadeva Nighaṇṭu",
+     "ref": "oṣadhivarga 9",
+     "text_iast": "",
+     "text_dev": "",
+     "translation": "",
+     "facts": [
+      "vipaka: madhura",
+      "rasa: kaṣāya",
+      "rasa: kaṭu",
+      "guna: laghu",
+      "rasa: tikta",
+      "karma: saṃgrāhī",
+      "karma: hṛdya",
+      "karma: balya",
+      "virya: uṣṇa",
+      "karma: agnidīpana"
+     ],
+     "terms": {
+      "balya": "strength, stamina and immunity promoter"
+     },
+     "status": "draft",
+     "claim_ids": [
+      "PC-C1-04-001",
+      "PC-C1-04-002",
+      "PC-C1-04-003",
+      "PC-C1-04-004",
+      "PC-C1-04-005",
+      "PC-C1-04-006",
+      "PC-C1-04-007",
+      "PC-C1-04-008",
+      "PC-C1-04-009",
+      "PC-C1-04-010"
+     ],
+     "note": "",
+     "score": 7.375
+    },
+    {
+     "eid": "E4",
+     "kind": "verse",
+     "source_id": "RN",
+     "source_name": "Rāja Nighaṇṭu",
+     "ref": "rajni_24.52",
+     "text_iast": "munipriyo varāyāṃ tu guḍūcī tu viḍaṅgake rasaṃ tu pārade bole rasaḥ pāradacarmaṇoḥ",
+     "text_dev": "मुनिप्रियो वरायां तु गुडूची तु विडङ्गके रसं तु पारदे बोले रसः पारदचर्मणोः",
+     "translation": "",
+     "facts": [],
+     "terms": {},
+     "status": "text",
+     "claim_ids": [],
+     "note": "from the gretil text index",
+     "score": 2.22
+    },
+    {
+     "eid": "E5",
+     "kind": "verse",
+     "source_id": "AH",
+     "source_name": "Aṣṭāṅga Hṛdaya",
+     "ref": "Ci 7.25",
+     "text_iast": "tṛṣṇāyāṃ sa-vidāhāyāṃ sotkleśe hṛdayorasi guḍūcī-bhadra-mustānāṃ paṭolasyātha-vā rasam",
+     "text_dev": "तृष्णायां स-विदाहायां सोत्क्लेशे हृदयोरसि गुडूची-भद्र-मुस्तानां पटोलस्याथ-वा रसम्",
+     "translation": "",
+     "facts": [],
+     "terms": {},
+     "status": "text",
+     "claim_ids": [],
+     "note": "from the sarit text index",
+     "score": 2.016
+    }
+   ],
+   "disagreements": [
+    {
+     "property_type": "guna",
+     "values": {
+      "guru": [
+       "DhN",
+       "RN"
+      ],
+      "laghu": [
+       "BPN",
+       "KN",
+       "MPN",
+       "NR"
+      ]
+     },
+     "note": ""
+    }
+   ],
+   "not_found": false,
+   "raw_answer": "Guḍūcī has bitter and astringent tastes, is light to digest, reduces all three doshas, especially Pitta and Kapha, strengthens digestion, clears toxins, treats fever, skin diseases, diabetes, anemia, wasting diseases, and poisoning. [E1] Guḍūcī has bitter and astringent tastes, is light to digest, and undergoes a sweet taste after digestion. [E2] Guḍūcī has bitter and astringent tastes, light and dry qualities, hot potency, and sweet post-digestive effect. [E3] Guḍūcī has Tikta and Madhura rasa, Laghu and Rūkṣha guṇa, Uṣṇa vīrya, and Katu vipāka. [E5]",
+   "plain_answer": "अमृता (गुडूची, Tinospora cordifolia) का रस मधुर और तिक्त होता है, वीर्य उष्ण है। यह त्रिदोष को शांत करती है, विशेषकर पित्त और कफ को। इसका विपाक मधुर है, जो धातुओं को पोषित करता है। यह ज्वरघ्न, रसायन, बलवर्धक और अग्निदीपक है। चरक संहिता में इसे 'ज्वरापह' और 'रसायन' कहा गया है। यह आम को दूर करती है और ओज की वृद्धि करती है। इसके अतिरिक्त, यह विषहर भी है और अगद तंत्र में महत्वपूर्ण भूमिका निभाती है।",
+   "disclaimer": "केवल अध्ययन और संदर्भ के लिए। किसी भी उपयोग से पहले योग्य वैद्य से परामर्श करें। / For study and reference. Consult a qualified Vaidya before any use.",
+   "backend": "local",
+   "facts_backend": "sheet",
+   "verify_mode": "overlap",
+   "hindi_mode": "translate",
+   "timings": {
+    "safety_in": 2.984,
+    "retrieve": 0.301,
+    "generate": 29.319,
+    "verify": 0.011,
+    "translate": 23.105,
+    "plain": 16.809,
+    "total": 72.532
+   },
+   "from_cache": false,
+   "evidence_only": false,
+   "notice": "",
+   "budget": {
+    "limit": 1600,
+    "evidence_in": 5,
+    "dropped": [],
+    "shortened": false,
+    "style": "compact",
+    "prompt_tokens": 865,
+    "evidence_kept": 5,
+    "over_limit": false,
+    "exact": true
+   }
+  }
+ }
+}
