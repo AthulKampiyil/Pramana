@@ -1,0 +1,4 @@
+system,questions,sentences_per_answer,cited_share,verified_share,unverified_per_answer,warning_rate,mean_seconds,failed
+A,55,3.78,0.0,0.0,3.78,,3.39,0
+B,55,3.16,0.282,0.04,3.04,,15.33,0
+C,55,3.09,0.494,0.1,2.78,1.0,25.32,0
